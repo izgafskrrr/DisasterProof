@@ -8,7 +8,7 @@
 | 3 | Disaster Select + Simulation | ✅ เสร็จ |
 | 4 | Test Result | ✅ |
 | 5 | Level Select, เนื้อเรื่อง, Materials, My House, Shop, บันทึก, Start ฉบับจริง | ✅ |
-| 6 | เสียง, ไอคอน/splash, GitHub Pages, README | ⏳ |
+| 6 | เสียง, ไอคอน/splash, GitHub Pages, README | ✅ |
 
 ## ช่วง 0
 - `flutter create --project-name disaster_proof --platforms ios,web .`
@@ -45,3 +45,15 @@
 - หน้า Start ฉบับจริง: เกาะคืนพายุ ฝน ฟ้าแลบ ลมโยกต้นไม้ + ปุ่มเปิด/ปิดเสียง
 - ตรวจบน Chrome: Start → เลือกด่าน → บทสอนด่าน 1 → สร้างบ้าน → ทดสอบ → Result 72 คะแนน 2 ดาว +130 เหรียญ
 - เทสต์เพิ่ม: Level Select, บทสอนไปต่อเมื่อเลือกวัสดุ, ความคืบหน้ายังอยู่หลังเปิดแอปใหม่
+## ช่วง 6
+- `lib/services/sound_service.dart` เพลง build/disaster + SFX 7 แบบ ใช้ไฟล์ใน `assets/audio/` ถ้ามี ไม่มีก็สังเคราะห์เสียง 8-bit (WAV) แทน, ปุ่มปิดเสียงหน้า Start
+- ไอคอนพิกเซล (บ้านบนเกาะ + ฟ้าผ่า) สร้างด้วย `tool/gen_icons.ps1` ทั้งเว็บและ iOS, splash เว็บสีพื้น #0F1B2A + แถบโหลดพิกเซล, ชื่อแอป iOS "DisasterProof", LaunchScreen สีพื้นเดียวกัน
+- `.github/workflows/deploy.yml` analyze + test + `flutter build web --release --no-web-resources-cdn --base-href /DisasterProof/` แล้ว deploy Pages (build release บนเครื่องผ่าน)
+- README ภาษาไทย: วิธีรัน, deploy, build iOS บน Mac, รายชื่อไฟล์เสียงที่ต้องใส่
+- Responsive ตรวจที่ 375×812 และ 1440×900 (และ 800×1048) ปุ่มหลักไม่ล้น ไม่ต้องเลื่อนหา
+
+## เหลือให้ผู้ใช้ทำ
+- `git push origin main` (เครื่องที่สร้างไม่มีสิทธิ์ push) แล้วเปิด Settings → Pages → Source: GitHub Actions
+- ใส่ไฟล์เสียงจริงตามรายชื่อใน README (ไม่ใส่ก็เล่นได้)
+- ภาพ sprite PNG (ไม่ใส่ก็เล่นได้ ใช้ภาพวาดด้วยโค้ด)
+- build iOS บน Mac และตั้ง Signing Team ใน Xcode

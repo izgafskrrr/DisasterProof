@@ -1,12 +1,12 @@
 {
-    "name": "disaster_proof",
-    "short_name": "disaster_proof",
+    "name": "DisasterProof",
+    "short_name": "DisasterProof",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#0F1B2A",
+    "theme_color": "#0F1B2A",
+    "description": "เกมออกแบบบ้านให้รอดจากภัยพิบัติ",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

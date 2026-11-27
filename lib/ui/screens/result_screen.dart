@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/game_data.dart';
 import '../../core/models/level.dart';
 import '../../core/models/part_slot.dart';
+import '../../services/sound_service.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/scene_painter.dart';
@@ -28,7 +29,9 @@ class ResultScreen extends ConsumerStatefulWidget {
 class _ResultScreenState extends ConsumerState<ResultScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _anim = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2400));
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
   RecordOutcome? _outcome;
   int? _previous;
   PartSlot? _highlight;
@@ -41,6 +44,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
     final session = ref.read(gameControllerProvider);
     _previous = session?.previousScore;
     _anim.forward();
+    SoundService.instance
+      ..play(Music.build)
+      ..sfx(widget.run.score.stars >= 1 ? Sfx.win : Sfx.lose);
     // บันทึกผลหลังเฟรมแรก (ห้ามแก้ provider ระหว่าง build)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -48,8 +54,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
       if (level == null || level.mode == LevelMode.sandbox) return;
       final s = widget.run.score;
       setState(() {
-        _outcome =
-            ref.read(progressProvider.notifier).record(level.id, s.total, s.stars);
+        _outcome = ref
+            .read(progressProvider.notifier)
+            .record(level.id, s.total, s.stars);
       });
     });
   }
@@ -79,9 +86,12 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
     if (s == null) return;
     final p = ref.read(progressProvider);
     final run = ctrl.runTest(
-        attempt: p.attempts[s.level.id] ?? 0, previousBest: p.best[s.level.id]);
+      attempt: p.attempts[s.level.id] ?? 0,
+      previousBest: p.best[s.level.id],
+    );
     Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => SimulationScreen(run: run)));
+      MaterialPageRoute(builder: (_) => SimulationScreen(run: run)),
+    );
   }
 
   Level? _nextLevel(GameData data, Level l) {
@@ -119,7 +129,8 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
     final r = run.result;
     final wide = MediaQuery.sizeOf(context).width >= 760;
 
-    final blinkOn = _highlight != null && _time < _hlUntil && (_time * 4).floor().isEven;
+    final blinkOn =
+        _highlight != null && _time < _hlUntil && (_time * 4).floor().isEven;
     final model = SceneModel(
       heights: run.design.heights,
       elements: run.design.elements,
@@ -149,42 +160,48 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
 
     final next = level == null ? null : _nextLevel(data, level);
     final passed = run.score.stars >= 1;
-    final buttons = Row(children: [
-      Expanded(
-        child: PixelButton(
-          label: 'แก้แบบ',
-          icon: Icons.build,
-          expand: true, compact: true,
-          color: DPColors.panelHi,
-          textColor: DPColors.cream,
-          onPressed: _fix,
+    final buttons = Row(
+      children: [
+        Expanded(
+          child: PixelButton(
+            label: 'แก้แบบ',
+            icon: Icons.build,
+            expand: true,
+            compact: true,
+            color: DPColors.panelHi,
+            textColor: DPColors.cream,
+            onPressed: _fix,
+          ),
         ),
-      ),
-      const SizedBox(width: 8),
-      Expanded(
-        child: PixelButton(
-          label: 'ทดสอบซ้ำ',
-          icon: Icons.replay,
-          expand: true, compact: true,
-          color: DPColors.teal,
-          onPressed: _retry,
-        ),
-      ),
-      if (next != null) ...[
         const SizedBox(width: 8),
         Expanded(
           child: PixelButton(
-            label: 'ถัดไป',
-            icon: Icons.arrow_forward,
-            expand: true, compact: true,
-            enabled: passed,
-            onDisabledTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('ต้องได้อย่างน้อย 1 ดาวก่อนนะ'))),
-            onPressed: () => _next(next),
+            label: 'ทดสอบซ้ำ',
+            icon: Icons.replay,
+            expand: true,
+            compact: true,
+            color: DPColors.teal,
+            onPressed: _retry,
           ),
         ),
+        if (next != null) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: PixelButton(
+              label: 'ถัดไป',
+              icon: Icons.arrow_forward,
+              expand: true,
+              compact: true,
+              enabled: passed,
+              onDisabledTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('ต้องได้อย่างน้อย 1 ดาวก่อนนะ')),
+              ),
+              onPressed: () => _next(next),
+            ),
+          ),
+        ],
       ],
-    ]);
+    );
 
     return Scaffold(
       backgroundColor: DPColors.bg,
@@ -192,41 +209,50 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
         child: AnimatedBuilder(
           animation: _anim,
           builder: (context, _) {
-            final details = _Details(
-              state: this,
-              data: data,
-              level: level,
-            );
+            final details = _Details(state: this, data: data, level: level);
             if (wide) {
-              return Row(children: [
-                Expanded(flex: 5, child: scene),
+              return Row(
+                children: [
+                  Expanded(flex: 5, child: scene),
+                  SizedBox(
+                    width: math.min(
+                      480,
+                      MediaQuery.sizeOf(context).width * .48,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(child: details),
+                          ),
+                          const SizedBox(height: 10),
+                          buttons,
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              children: [
                 SizedBox(
-                  width: math.min(480, MediaQuery.sizeOf(context).width * .48),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(children: [
-                      Expanded(child: SingleChildScrollView(child: details)),
-                      const SizedBox(height: 10),
-                      buttons,
-                    ]),
+                  height: MediaQuery.sizeOf(context).height * .28,
+                  child: scene,
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                    child: details,
                   ),
                 ),
-              ]);
-            }
-            return Column(children: [
-              SizedBox(
-                  height: MediaQuery.sizeOf(context).height * .28, child: scene),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                  child: details,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  child: buttons,
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                child: buttons,
-              ),
-            ]);
+              ],
+            );
           },
         ),
       ),
@@ -235,7 +261,11 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.state, required this.data, required this.level});
+  const _Details({
+    required this.state,
+    required this.data,
+    required this.level,
+  });
   final _ResultScreenState state;
   final GameData data;
   final Level? level;
@@ -248,103 +278,139 @@ class _Details extends StatelessWidget {
     final outcome = state._outcome;
     final prev = state._previous;
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      // คะแนนรวม + ดาว
-      PixelPanel(
-        child: Column(children: [
-          if (level != null)
-            Text(level!.nameTh,
-                textAlign: TextAlign.center,
-                style: AppFonts.thai(size: 14, color: DPColors.muted)),
-          const SizedBox(height: 4),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 0; i < 3; i++) _star(i, s.stars),
-          ]),
-          const SizedBox(height: 6),
-          Text('$shown',
-              style: AppFonts.pixel(size: 40, color: DPColors.gold)),
-          Text('คะแนน / 100',
-              style: AppFonts.thai(size: 12, color: DPColors.muted)),
-          if (prev != null) ...[
-            const SizedBox(height: 6),
-            _compare(prev, s.total),
-          ],
-          const SizedBox(height: 6),
-          Text(state._verdict(s.stars, run.result.collapsed),
-              textAlign: TextAlign.center,
-              style: AppFonts.thai(size: 15, weight: FontWeight.w600)),
-          if (outcome != null && outcome.coinsEarned > 0) ...[
-            const SizedBox(height: 6),
-            Center(
-              child: PixelBadge(
-                text: '+${outcome.coinsEarned} เหรียญ',
-                icon: Icons.monetization_on,
-              ),
-            ),
-          ],
-        ]),
-      ),
-      const SizedBox(height: 10),
-      // คะแนนย่อย
-      PixelPanel(
-        child: Column(children: [
-          _sub('โครงสร้าง', Icons.home, s.structure, .30),
-          _sub('รับมือภัย', Icons.shield, s.hazard, .38),
-          _sub(
-              level?.budget == null
-                  ? 'งบประมาณ (ไม่จำกัด)'
-                  : 'งบประมาณ ${s.spent}/${level!.budget}',
-              Icons.savings,
-              s.budget,
-              .46),
-        ]),
-      ),
-      const SizedBox(height: 10),
-      // คำแนะนำจากวิศวกร
-      if (run.advice.isNotEmpty)
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // คะแนนรวม + ดาว
         PixelPanel(
           child: Column(
+            children: [
+              if (level != null)
+                Text(
+                  level!.nameTh,
+                  textAlign: TextAlign.center,
+                  style: AppFonts.thai(size: 14, color: DPColors.muted),
+                ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [for (var i = 0; i < 3; i++) _star(i, s.stars)],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$shown',
+                style: AppFonts.pixel(size: 40, color: DPColors.gold),
+              ),
+              Text(
+                'คะแนน / 100',
+                style: AppFonts.thai(size: 12, color: DPColors.muted),
+              ),
+              if (prev != null) ...[
+                const SizedBox(height: 6),
+                _compare(prev, s.total),
+              ],
+              const SizedBox(height: 6),
+              Text(
+                state._verdict(s.stars, run.result.collapsed),
+                textAlign: TextAlign.center,
+                style: AppFonts.thai(size: 15, weight: FontWeight.w600),
+              ),
+              if (outcome != null && outcome.coinsEarned > 0) ...[
+                const SizedBox(height: 6),
+                Center(
+                  child: PixelBadge(
+                    text: '+${outcome.coinsEarned} เหรียญ',
+                    icon: Icons.monetization_on,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // คะแนนย่อย
+        PixelPanel(
+          child: Column(
+            children: [
+              _sub('โครงสร้าง', Icons.home, s.structure, .30),
+              _sub('รับมือภัย', Icons.shield, s.hazard, .38),
+              _sub(
+                level?.budget == null
+                    ? 'งบประมาณ (ไม่จำกัด)'
+                    : 'งบประมาณ ${s.spent}/${level!.budget}',
+                Icons.savings,
+                s.budget,
+                .46,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        // คำแนะนำจากวิศวกร
+        if (run.advice.isNotEmpty)
+          PixelPanel(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(children: [
-                  Portrait(
+                Row(
+                  children: [
+                    Portrait(
                       speaker: Speaker.engineer,
                       mood: s.stars >= 2 ? Mood.happy : Mood.worried,
-                      size: 44),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('${Speaker.engineer.name} แนะนำ',
+                      size: 44,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${Speaker.engineer.name} แนะนำ',
                         style: AppFonts.thai(
-                            size: 15,
-                            weight: FontWeight.w700,
-                            color: DPColors.teal)),
-                  ),
-                ]),
+                          size: 15,
+                          weight: FontWeight.w700,
+                          color: DPColors.teal,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 for (final a in run.advice) _advice(a),
-                Text('แตะคำแนะนำเพื่อดูส่วนที่ต้องแก้บนบ้าน',
-                    style: AppFonts.thai(size: 11, color: DPColors.muted)),
-              ]),
-        ),
-      const SizedBox(height: 10),
-      // การ์ดความรู้
-      PixelPanel(
-        color: DPColors.panelHi,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.menu_book, color: DPColors.gold, size: 18),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text('การ์ดความรู้: ${run.card.title}',
-                  style: AppFonts.thai(
-                      size: 14, weight: FontWeight.w700, color: DPColors.gold)),
+                Text(
+                  'แตะคำแนะนำเพื่อดูส่วนที่ต้องแก้บนบ้าน',
+                  style: AppFonts.thai(size: 11, color: DPColors.muted),
+                ),
+              ],
             ),
-          ]),
-          const SizedBox(height: 4),
-          Text(run.card.text, style: AppFonts.thai(size: 13)),
-        ]),
-      ),
-    ]);
+          ),
+        const SizedBox(height: 10),
+        // การ์ดความรู้
+        PixelPanel(
+          color: DPColors.panelHi,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.menu_book, color: DPColors.gold, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'การ์ดความรู้: ${run.card.title}',
+                      style: AppFonts.thai(
+                        size: 14,
+                        weight: FontWeight.w700,
+                        color: DPColors.gold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(run.card.text, style: AppFonts.thai(size: 13)),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _star(int i, int stars) {
@@ -354,8 +420,11 @@ class _Details extends StatelessWidget {
       scale: on ? k : 1,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Icon(on ? Icons.star : Icons.star_border,
-            size: 40, color: on ? DPColors.gold : DPColors.muted),
+        child: Icon(
+          on ? Icons.star : Icons.star_border,
+          size: 40,
+          color: on ? DPColors.gold : DPColors.muted,
+        ),
       ),
     );
   }
@@ -365,43 +434,59 @@ class _Details extends StatelessWidget {
     final col = diff > 0
         ? DPColors.ok
         : diff < 0
-            ? DPColors.danger
-            : DPColors.muted;
-    return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Text('ก่อนหน้า $prev', style: AppFonts.thai(size: 13, color: DPColors.muted)),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 6),
-        child: Icon(Icons.arrow_forward, size: 16, color: DPColors.muted),
-      ),
-      Text('ครั้งนี้ $now',
-          style: AppFonts.thai(size: 13, weight: FontWeight.w700)),
-      const SizedBox(width: 6),
-      Text(diff > 0 ? '(+$diff)' : '($diff)',
-          style: AppFonts.mono(size: 13, color: col)),
-    ]);
+        ? DPColors.danger
+        : DPColors.muted;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'ก่อนหน้า $prev',
+          style: AppFonts.thai(size: 13, color: DPColors.muted),
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: Icon(Icons.arrow_forward, size: 16, color: DPColors.muted),
+        ),
+        Text(
+          'ครั้งนี้ $now',
+          style: AppFonts.thai(size: 13, weight: FontWeight.w700),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          diff > 0 ? '(+$diff)' : '($diff)',
+          style: AppFonts.mono(size: 13, color: col),
+        ),
+      ],
+    );
   }
 
   Widget _sub(String label, IconData icon, int v, double start) {
     final k = state._iv(start, start + .25);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        Icon(icon, size: 16, color: DPColors.gold),
-        const SizedBox(width: 6),
-        SizedBox(
-          width: 130,
-          child: Text(label,
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: DPColors.gold),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 130,
+            child: Text(
+              label,
               overflow: TextOverflow.ellipsis,
-              style: AppFonts.thai(size: 13)),
-        ),
-        Expanded(child: PixelBar(value: v / 100 * k, height: 14)),
-        SizedBox(
-          width: 36,
-          child: Text('${(v * k).round()}',
+              style: AppFonts.thai(size: 13),
+            ),
+          ),
+          Expanded(child: PixelBar(value: v / 100 * k, height: 14)),
+          SizedBox(
+            width: 36,
+            child: Text(
+              '${(v * k).round()}',
               textAlign: TextAlign.right,
-              style: AppFonts.mono(size: 13, color: PixelBar.hpColor(v / 100))),
-        ),
-      ]),
+              style: AppFonts.mono(size: 13, color: PixelBar.hpColor(v / 100)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -417,23 +502,34 @@ class _Details extends StatelessWidget {
           decoration: BoxDecoration(
             color: sel ? DPColors.panelHi : DPColors.panelLo,
             border: Border.all(
-                color: sel ? DPColors.gold : DPColors.ink, width: 2),
+              color: sel ? DPColors.gold : DPColors.ink,
+              width: 2,
+            ),
           ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(a.part == null ? Icons.lightbulb : Icons.my_location,
-                size: 16, color: DPColors.gold),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Column(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                a.part == null ? Icons.lightbulb : Icons.my_location,
+                size: 16,
+                color: DPColors.gold,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(a.text, style: AppFonts.thai(size: 13)),
                     if (suggest != null)
-                      Text('ลองใช้: ${suggest.nameTh}',
-                          style: AppFonts.thai(size: 12, color: DPColors.teal)),
-                  ]),
-            ),
-          ]),
+                      Text(
+                        'ลองใช้: ${suggest.nameTh}',
+                        style: AppFonts.thai(size: 12, color: DPColors.teal),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

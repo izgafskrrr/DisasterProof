@@ -7,6 +7,7 @@ import '../../core/models/game_data.dart';
 import '../../core/models/house.dart';
 import '../../core/models/level.dart';
 import '../../core/models/part_slot.dart';
+import '../../services/sound_service.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/fx_painter.dart';
@@ -28,8 +29,13 @@ class StartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final progress = ref.watch(progressProvider);
     final data = ref.watch(gameDataProvider).value;
-    void go(Widget page) =>
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    void go(Widget page) {
+      // เบราว์เซอร์อนุญาตให้เล่นเสียงหลังผู้ใช้แตะครั้งแรก
+      SoundService.instance
+        ..play(Music.build)
+        ..sfx(Sfx.click);
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    }
 
     final menu = Column(
       mainAxisSize: MainAxisSize.min,

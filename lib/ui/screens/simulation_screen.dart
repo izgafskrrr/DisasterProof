@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' hide Simulation;
 import '../../core/engine/simulation.dart';
 import '../../core/iso/iso_math.dart';
 import '../../core/models/part_slot.dart';
+import '../../services/sound_service.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/fx_painter.dart';
@@ -48,6 +49,8 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
     _applyHazard(frames.first);
     _banner = frames.first.hazard.th;
     _bannerT = 1.6;
+    SoundService.instance.play(Music.disaster);
+    if (frames.first.hazard == Hazard.flood) SoundService.instance.sfx(Sfx.water);
   }
 
   void _applyHazard(SimFrame f) {
@@ -116,16 +119,21 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
           _applyHazard(f);
           _banner = f.hazard.th;
           _bannerT = 1.6;
+          if (f.hazard == Hazard.flood) SoundService.instance.sfx(Sfx.water);
         case SimEventType.lightning:
           _fx.lightning(partAnchor(draw, hv, PartSlot.roof));
+          SoundService.instance.sfx(Sfx.thunder);
         case SimEventType.lightningBlocked:
           _fx.lightning(partAnchor(draw, hv, PartSlot.roof) + const Offset(0, -24));
+          SoundService.instance.sfx(Sfx.thunder);
         case SimEventType.roofTorn:
           final roof = hv.mats[PartSlot.roof];
           _fx.debris(partAnchor(draw, hv, PartSlot.roof),
               roof == null ? DPColors.muted : materialColor(roof.id), n: 18);
+          SoundService.instance.sfx(Sfx.breakPart);
         case SimEventType.windowBroken:
           _fx.debris(partAnchor(draw, hv, PartSlot.window), DPColors.foam, n: 8);
+          SoundService.instance.sfx(Sfx.breakPart);
         case SimEventType.wallCrack:
         case SimEventType.destroyed:
           final p = e.part ?? PartSlot.wall;
@@ -137,6 +145,7 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
           _fx.debris(partAnchor(draw, hv, PartSlot.wall),
               w == null ? DPColors.muted : materialColor(w.id), n: 30);
           _banner = 'บ้านพัง!';
+          SoundService.instance.sfx(Sfx.breakPart);
           _bannerT = 2;
         default:
           break;
