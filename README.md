@@ -69,18 +69,28 @@ flutter build web --release --no-web-resources-cdn --base-href /DisasterProof/
 ## ไฟล์ที่ยังใส่เพิ่มได้
 
 ### เสียง (`assets/audio/`)
-ตอนนี้ระบบเสียงพร้อมแล้ว ถ้ายังไม่มีไฟล์ เกมจะใช้เสียงเอฟเฟกต์ 8-bit ที่สังเคราะห์เองและไม่มีเพลง ใส่ไฟล์ตามชื่อนี้แล้วเกมจะใช้ไฟล์จริงทันที
+ไฟล์ทั้งหมดตอนนี้สร้างด้วยสคริปต์ `dart run tool/gen_audio.dart` (เสียง 8-bit แบบ sfxr + เพลง chiptune) อยากได้เสียงที่ดีกว่า ให้วางไฟล์ทับ**ชื่อเดิม** ได้เลยโดยไม่ต้องแก้โค้ด รองรับ `.ogg` `.mp3` `.wav` (ถ้ามีหลายนามสกุล เกมเลือก ogg > mp3 > wav)
 
-| ไฟล์ | ใช้ตอน |
+**เพลง (`assets/audio/music/`)** — สลับกันแบบ crossfade 800ms
+
+| ไฟล์ | ใช้ตอน | วนซ้ำ |
+|---|---|---|
+| `menu.wav` | หน้าโหลด หน้าเมนู เลือกด่าน ร้านค้า ตั้งค่า | ✓ |
+| `build.wav` | หน้าสร้างบ้าน | ✓ |
+| `disaster.wav` | ตอนจำลองภัย | ✓ |
+| `result_win.wav` | ผลการทดสอบ ได้ ≥ 1 ดาว | – |
+| `result_lose.wav` | ผลการทดสอบ ไม่ผ่าน | – |
+
+**เอฟเฟกต์ (`assets/audio/sfx/`)** — เล่นพร้อมกันได้สูงสุด 3 เสียงต่อไฟล์ สุ่มความดัง/ระดับเสียง ±5%
+
+| กลุ่ม | ไฟล์ |
 |---|---|
-| `music_build.mp3` | เพลง chiptune สบาย ๆ หน้าเมนูและหน้าสร้างบ้าน (วนซ้ำ) |
-| `music_disaster.mp3` | เพลงตึงเครียดตอนจำลองภัย (วนซ้ำ) |
-| `sfx_place.wav` | วางชิ้นส่วน/เลือกวัสดุ |
-| `sfx_thunder.wav` | ฟ้าผ่า |
-| `sfx_water.wav` | น้ำท่วมเริ่ม |
-| `sfx_break.wav` | ชิ้นส่วนแตก หลังคาปลิว บ้านพัง |
-| `sfx_click.wav` | กดปุ่มเมนู |
-| `sfx_win.wav` / `sfx_lose.wav` | ผ่าน / ไม่ผ่านด่าน |
+| UI | `click.wav` `hover.wav` `back.wav` `panel_open.wav` |
+| เงิน | `coin.wav` (ซื้อ/ได้เหรียญ) `no_money.wav` (เงินไม่พอ/กดไม่ได้) |
+| วางชิ้นส่วน | `place_wood.wav` `place_brick.wav` `place_metal.wav` `place_concrete.wav` |
+| ภัย (วนซ้ำเป็นบรรยากาศ) | `rain.wav` `wind.wav` `wave.wav` `quake.wav` `fire.wav` `thunder.wav` |
+| แตกหัก | `wood_break.wav` `glass_break.wav` `collapse.wav` |
+| ผลและเนื้อเรื่อง | `tick.wav` (นับคะแนน) `star.wav` `unlock.wav` `type.wav` (ตัวพิมพ์บทพูด) |
 
 ### ภาพ sprite (`assets/sprites/`)
 ภาพทั้งหมดตอนนี้วาดด้วยโค้ด สลับเป็น PNG ได้โดยไม่แก้ตรรกะเกม ดูวิธีใน [assets/sprites/README.md](assets/sprites/README.md)

@@ -24,7 +24,19 @@ abstract final class DPColors {
   static const grassDark = Color(0xFF3A6A2C);
   static const grassLight = Color(0xFF6FAE4E);
   static const goldDark = Color(0xFFC98A2E);
-  static const muted = Color(0xFF8DA1B5);
+  /// ข้อความรอง (contrast ≥ 4.5:1 บน panel/panelHi)
+  static const muted = Color(0xFF9FB2C4);
+  static const textMuted = muted;
+
+  /// สีแดงสำหรับตัวอักษร (danger เข้มเกินบนพื้นมืด)
+  static const dangerText = Color(0xFFFF8A75);
+
+  /// ปุ่มรอง: กรมท่า + ขอบครีม
+  static const navy = Color(0xFF1D3350);
+  static const navyHi = Color(0xFF28456A);
+  static const disabled = Color(0xFF4A5563);
+  static const dangerDeep = Color(0xFFB8362A);
+  static const disabledText = Color(0xFFAEB8C2);
   static const ok = Color(0xFF6CC24A);
   static const warn = Color(0xFFF2C94C);
   static const danger = Color(0xFFE0533D);

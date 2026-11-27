@@ -8,9 +8,12 @@ import '../../core/models/level.dart';
 import '../../core/models/part_slot.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
+import '../widgets/pixel_route.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
-import '../theme/text.dart';
+import '../../services/audio_manager.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import 'build_screen.dart';
 import 'disaster_select_screen.dart';
 
@@ -37,8 +40,9 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
 
   void _play(Level level) {
     ref.read(gameControllerProvider.notifier).start(level);
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const BuildScreen()));
+    pushPixel<void>(context, const BuildScreen()).then((_) {
+      AudioManager.instance.music(Music.menu);
+    });
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context)
@@ -59,17 +63,16 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
     final storyDone = progress.storyDone(story);
     final challengeOpen = reached > challengeUnlockAfter || storyDone;
 
-    Widget tab(int i, String label, IconData icon, {bool locked = false}) =>
+    Widget tab(int i, String label, PxIcon icon, {bool locked = false}) =>
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
+            padding: const EdgeInsets.symmetric(horizontal: Space.half),
             child: PixelButton(
               label: label,
-              icon: locked ? Icons.lock : icon,
+              pxIcon: locked ? PxIcon.lock : icon,
               compact: true,
               expand: true,
-              color: _tab == i ? DPColors.gold : DPColors.panelHi,
-              textColor: _tab == i ? DPColors.ink : DPColors.cream,
+              variant: _tab == i ? ButtonVariant.primary : ButtonVariant.secondary,
               onPressed: () => setState(() => _tab = i),
             ),
           ),
@@ -95,17 +98,17 @@ class _LevelSelectScreenState extends ConsumerState<LevelSelectScreen> {
             title: 'เลือกด่าน',
             onBack: () => Navigator.of(context).maybePop(),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              PixelBadge(text: '${progress.totalStars}', icon: Icons.star),
-              const SizedBox(width: 6),
-              PixelBadge(text: '${progress.coins}', icon: Icons.monetization_on),
+              PixelBadge(text: '${progress.totalStars}', pxIcon: PxIcon.star),
+              const SizedBox(width: Space.x1),
+              PixelBadge(text: '${progress.coins}', pxIcon: PxIcon.coin),
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+            padding: const EdgeInsets.fromLTRB(Space.x1, Space.x1, Space.x1, Space.x1),
             child: Row(children: [
-              tab(0, 'เนื้อเรื่อง', Icons.map),
-              tab(1, 'ท้าทาย', Icons.whatshot, locked: !challengeOpen),
-              tab(2, 'Sandbox', Icons.construction, locked: !storyDone),
+              tab(0, 'เนื้อเรื่อง', PxIcon.map),
+              tab(1, 'ท้าทาย', PxIcon.fire, locked: !challengeOpen),
+              tab(2, 'Sandbox', PxIcon.hammer, locked: !storyDone),
             ]),
           ),
           Expanded(child: body),
@@ -195,6 +198,7 @@ class _LevelNode extends StatelessWidget {
     return Tooltip(
       message: '${level.number}. ${level.nameTh}',
       child: GestureDetector(
+        onTapDown: (_) => AudioManager.instance.sfx(locked ? Sfx.noMoney : Sfx.click),
         onTap: onTap,
         child: Column(children: [
           SizedBox(
@@ -204,18 +208,15 @@ class _LevelNode extends StatelessWidget {
               painter: PixelBoxPainter(fill: color),
               child: Center(
                 child: locked
-                    ? const Icon(Icons.lock, color: DPColors.muted, size: 20)
+                    ? const PixelIcon(PxIcon.lock, color: DPColors.muted, size: 20)
                     : Text('${level.number}',
-                        style: AppFonts.pixel(
-                            size: size * .26,
-                            color: current ? DPColors.ink : DPColors.ink)),
+                        style: AppText.pixel(size: size * .26, color: DPColors.ink)),
               ),
             ),
           ),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             for (var s = 0; s < 3; s++)
-              Icon(s < stars ? Icons.star : Icons.star_border,
-                  size: 14, color: s < stars ? DPColors.gold : DPColors.muted),
+              PixelIcon(s < stars ? PxIcon.star : PxIcon.starEmpty, size: 14),
           ]),
         ]),
       ),
@@ -303,11 +304,12 @@ class _ChallengeList extends StatelessWidget {
       return _LockedNote(
           text: 'ผ่านเนื้อเรื่องด่าน $challengeUnlockAfter เพื่อเปิดโหมดท้าทาย\nภัยหลายชนิดต่อเนื่อง งบจำกัด');
     }
-    return ListView(padding: const EdgeInsets.all(10), children: [
+    return ListView(padding: Space.all2, children: [
       for (final l in levels)
         Padding(
-          padding: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.only(bottom: Space.x2),
           child: GestureDetector(
+            onTapDown: (_) => AudioManager.instance.sfx(Sfx.click),
             onTap: () => onPlay(l),
             child: PixelPanel(
               child: Row(children: [
@@ -316,38 +318,27 @@ class _ChallengeList extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(l.nameTh,
-                            style: AppFonts.thai(
-                                size: 17,
-                                weight: FontWeight.w700,
-                                color: DPColors.gold)),
+                            style: AppText.title(color: DPColors.gold)),
                         Text(l.desc,
-                            style:
-                                AppFonts.thai(size: 13, color: DPColors.muted)),
+                            style: AppText.small().copyWith(height: 1.4)),
                         const SizedBox(height: 4),
                         Wrap(spacing: 4, runSpacing: 4, children: [
                           for (final s in l.hazards)
                             PixelBadge(
                               text: '${s.hazard.th} ${s.severity.th}',
-                              icon: disasterIcons[s.hazard],
-                              iconColor: disasterTint[s.hazard] ?? DPColors.gold,
+                              pxIcon: disasterIcons[s.hazard],
+                              iconColor: hazardTint[s.hazard] ?? DPColors.gold,
                             ),
                           if (l.budget != null)
                             PixelBadge(
                                 text: 'งบ ${l.budget}',
-                                icon: Icons.monetization_on),
+                                pxIcon: PxIcon.coin),
                         ]),
                       ]),
                 ),
                 Column(children: [
                   for (var s = 0; s < 3; s++)
-                    Icon(
-                        s < progress.starsOf(l.id)
-                            ? Icons.star
-                            : Icons.star_border,
-                        size: 18,
-                        color: s < progress.starsOf(l.id)
-                            ? DPColors.gold
-                            : DPColors.muted),
+                    PixelIcon(s < progress.starsOf(l.id) ? PxIcon.star : PxIcon.starEmpty, size: 18),
                 ]),
               ]),
             ),
@@ -373,22 +364,21 @@ class _SandboxPanel extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         child: PixelPanel(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.construction, color: DPColors.gold, size: 40),
+            const PixelIcon(PxIcon.hammer, color: DPColors.gold, size: 40),
             const SizedBox(height: 8),
             Text('Sandbox',
-                style: AppFonts.pixel(size: 16, color: DPColors.gold)),
+                style: AppText.pixel(size: 16, color: DPColors.gold)),
             const SizedBox(height: 6),
             Text('สร้างอิสระ งบไม่จำกัด วัสดุทุกชิ้น แล้วเลือกภัยและความแรงเองตอนทดสอบ',
-                textAlign: TextAlign.center, style: AppFonts.thai(size: 14)),
+                textAlign: TextAlign.center, style: AppText.body().copyWith(height: 1.45)),
             const SizedBox(height: 12),
             PixelButton(
               label: 'เริ่มสร้าง',
-              icon: Icons.play_arrow,
+              pxIcon: PxIcon.play,
               onPressed: () {
                 ref.read(gameControllerProvider.notifier).start(data.sandbox(
                     const [HazardStep(Hazard.storm, Severity.medium)]));
-                Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const BuildScreen()));
+                pushPixel<void>(context, const BuildScreen());
               },
             ),
           ]),
@@ -408,10 +398,10 @@ class _LockedNote extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: PixelPanel(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.lock, color: DPColors.muted, size: 36),
+              const PixelIcon(PxIcon.lock, color: DPColors.muted, size: 36),
               const SizedBox(height: 8),
               Text(text,
-                  textAlign: TextAlign.center, style: AppFonts.thai(size: 14)),
+                  textAlign: TextAlign.center, style: AppText.body().copyWith(height: 1.45)),
             ]),
           ),
         ),

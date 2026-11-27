@@ -34,6 +34,8 @@ class HouseView {
     this.wind = 0,
     this.burning = 0,
     this.wet = 0,
+    this.lift = const {},
+    this.hurt = const {},
   });
 
   final House house;
@@ -53,6 +55,12 @@ class HouseView {
   final double wind;
   final double burning;
   final double wet;
+
+  /// ยกชิ้นส่วนขึ้น (หน่วยความสูง) ตอนวางชิ้นใหม่ — ตกลงมาเข้าที่
+  final Map<PartSlot, double> lift;
+
+  /// 0..1 ชิ้นส่วนที่เพิ่งโดนความเสียหาย (กะพริบแดง)
+  final Map<PartSlot, double> hurt;
 
   PartState state(PartSlot p) => partState(hp[p] ?? 100);
 
@@ -123,10 +131,45 @@ class HouseArt {
       _rubble(canvas, v, a, c, b, e);
       return;
     }
-    _foundation(canvas, v, a, c, b, e);
-    _walls(canvas, v, a, c, b, e, time);
-    _roof(canvas, v, a, c, b, e, time);
-    _extras(canvas, v, a, c, b, e, time);
+    _glow = .82 + math.sin(time * 2.3) * .08 + math.sin(time * 7.1) * .05;
+    _lifted(canvas, v, time, const [PartSlot.foundation],
+        () => _foundation(canvas, v, a, c, b, e));
+    _lifted(canvas, v, time, const [PartSlot.wall, PartSlot.door, PartSlot.window],
+        () => _walls(canvas, v, a, c, b, e, time));
+    _lifted(canvas, v, time, const [PartSlot.roof], () => _roof(canvas, v, a, c, b, e, time));
+    _lifted(canvas, v, time, const [PartSlot.extra],
+        () => _extras(canvas, v, a, c, b, e, time));
+  }
+
+  /// ความสว่างไฟหน้าต่าง (กะพริบเบา ๆ เหมือนตะเกียง)
+  double _glow = 1;
+
+  /// วาดกลุ่มชิ้นส่วนโดยยกขึ้นตาม lift และย้อมแดงกะพริบตาม hurt
+  void _lifted(
+      Canvas canvas, HouseView v, double time, List<PartSlot> parts, VoidCallback paint) {
+    var z = 0.0, hurt = 0.0;
+    for (final p in parts) {
+      z = math.max(z, v.lift[p] ?? 0);
+      hurt = math.max(hurt, v.hurt[p] ?? 0);
+    }
+    final blink = hurt > 0 && (time * 12).floor().isEven;
+    if (z == 0 && !blink) {
+      paint();
+      return;
+    }
+    canvas.save();
+    if (z != 0) canvas.translate(0, -z * draw.iso.heightStep);
+    if (blink) {
+      canvas.saveLayer(
+          null,
+          Paint()
+            ..colorFilter = ColorFilter.mode(
+                DPColors.danger.withValues(alpha: .35 + .4 * hurt.clamp(0.0, 1.0)),
+                BlendMode.srcATop));
+    }
+    paint();
+    if (blink) canvas.restore();
+    canvas.restore();
   }
 
   // ── ฐานราก ──
@@ -359,7 +402,8 @@ class HouseArt {
           DPColors.foam);
       return;
     }
-    final glow = id == 'g_laminated' ? const Color(0xFFF7C977) : DPColors.gold;
+    final base = id == 'g_laminated' ? const Color(0xFFF7C977) : DPColors.gold;
+    final glow = Color.lerp(DPColors.goldDark, base, _glow)!;
     IsoDraw.polygon(canvas, poly, glow, outline: _ink);
     // กรอบกากบาท
     final midTop = Offset.lerp(poly[0], poly[1], .5)!, midBot = Offset.lerp(poly[3], poly[2], .5)!;

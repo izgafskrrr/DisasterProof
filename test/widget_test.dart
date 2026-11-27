@@ -6,6 +6,7 @@ import 'package:disaster_proof/ui/screens/level_select_screen.dart';
 import 'package:disaster_proof/ui/screens/start_screen.dart';
 import 'package:disaster_proof/ui/story/dialogue_overlay.dart';
 import 'package:disaster_proof/ui/story/tutorial_target.dart';
+import 'package:disaster_proof/ui/theme/pixel_icons.dart';
 import 'package:disaster_proof/ui/theme/text.dart';
 import 'package:disaster_proof/ui/widgets/iso_scene_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -56,7 +57,9 @@ void main() {
         container: c, child: const MaterialApp(home: LevelSelectScreen())));
     await tester.pump();
     expect(find.text('1'), findsOneWidget);
-    expect(find.byIcon(Icons.lock), findsWidgets);
+    expect(
+        find.byWidgetPredicate((w) => w is PixelIcon && w.icon == PxIcon.lock),
+        findsWidgets);
   });
 
   testWidgets('เนื้อเรื่องด่าน 1: บทพูดชี้แท็บ และไปต่อเมื่อผู้เล่นเลือกวัสดุ',

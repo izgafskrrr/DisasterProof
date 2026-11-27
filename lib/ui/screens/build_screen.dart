@@ -1,33 +1,41 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/game_data.dart';
 import '../../core/models/level.dart';
 import '../../core/models/part_slot.dart';
-import '../../services/sound_service.dart';
+import '../../services/audio_manager.dart';
+import '../../services/feedback.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
+import '../painters/fx_painter.dart';
+import '../painters/iso_draw.dart';
 import '../painters/scene_painter.dart';
 import '../story/dialogue_overlay.dart';
 import '../story/tutorial_steps.dart';
 import '../story/tutorial_target.dart';
 import '../theme/colors.dart';
+import '../theme/pixel_icons.dart';
 import '../theme/pixel_widgets.dart';
-import '../theme/text.dart';
+import '../theme/tokens.dart';
 import '../widgets/iso_scene_view.dart';
 import '../widgets/material_card.dart';
+import '../widgets/pixel_route.dart';
 import 'disaster_select_screen.dart';
 
-/// ไอคอน+ชื่อสั้นของแท็บหมวด
+/// ไอคอนพิกเซลของแต่ละหมวด
 const categoryIcons = {
-  PartSlot.foundation: Icons.foundation,
-  PartSlot.wall: Icons.grid_view,
-  PartSlot.roof: Icons.roofing,
-  PartSlot.door: Icons.door_front_door,
-  PartSlot.window: Icons.window,
-  PartSlot.extra: Icons.bolt,
+  PartSlot.foundation: PxIcon.foundation,
+  PartSlot.wall: PxIcon.wall,
+  PartSlot.roof: PxIcon.roof,
+  PartSlot.door: PxIcon.door,
+  PartSlot.window: PxIcon.window,
+  PartSlot.extra: PxIcon.bolt,
 };
 
+/// ชื่อสั้นของแท็บหมวด
 const categoryShort = {
   PartSlot.foundation: 'ฐาน',
   PartSlot.wall: 'ผนัง',
@@ -37,20 +45,21 @@ const categoryShort = {
   PartSlot.extra: 'เสริม',
 };
 
+/// ไอคอนพิกเซลของเครื่องมือจัดผัง
 const toolIcons = {
-  BuildTool.house: Icons.home,
-  BuildTool.seawall: Icons.waves,
-  BuildTool.drain: Icons.water,
-  BuildTool.windbreak: Icons.park,
-  BuildTool.firebreak: Icons.fire_extinguisher,
-  BuildTool.erase: Icons.delete_outline,
+  BuildTool.house: PxIcon.home,
+  BuildTool.seawall: PxIcon.seawall,
+  BuildTool.drain: PxIcon.water,
+  BuildTool.windbreak: PxIcon.tree,
+  BuildTool.firebreak: PxIcon.firebreak,
+  BuildTool.erase: PxIcon.close,
 };
 
 /// หน้า Build Mode (GDD หัวข้อ 4)
 class BuildScreen extends ConsumerStatefulWidget {
   const BuildScreen({super.key, this.onTest, this.overlay});
 
-  /// กด TEST (ถ้า null = แจ้งว่ายังไม่พร้อม)
+  /// กด TEST (ถ้า null = ไปหน้าเลือกภัย)
   final VoidCallback? onTest;
 
   /// ชั้นบนสุด เช่น กล่องบทพูดเนื้อเรื่อง
@@ -62,48 +71,121 @@ class BuildScreen extends ConsumerStatefulWidget {
 
 class _BuildScreenState extends ConsumerState<BuildScreen> {
   final _testShake = ShakeController();
+  final _budgetShake = ShakeController();
+
+  /// เอฟเฟกต์ฝุ่นตอนวางชิ้นส่วน (ไม่มีภัย)
+  final _fx = DisasterFx()..intensity = 0;
+
+  /// ชิ้นส่วนที่กำลังตกลงมาเข้าที่: เวลาเริ่ม (วินาที)
+  final Map<PartSlot, double> _drops = {};
+  final Set<PartSlot> _dusted = {};
+  double _now = 0;
+  double? _last;
+  static const _dropTime = .42;
 
   /// ด่านที่ปิดบทพูดไปแล้วในหน้านี้ / ขอดูบทพูดซ้ำ
   String? _dismissedLevel;
   bool _replayStory = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AudioManager.instance
+      ..music(Music.build)
+      ..ambient(const {});
+  }
+
+  void _tick(double t) {
+    final dt = _last == null ? 0.0 : math.min(.1, t - _last!);
+    _last = t;
+    _now = t;
+    _fx.update(dt);
+    if (_drops.isEmpty) return;
+    // ชิ้นส่วนตกถึงพื้นครั้งแรก (bounceOut ≈ 36%) → ฝุ่น
+    final session = ref.read(gameControllerProvider);
+    final data = ref.read(gameDataProvider).value;
+    for (final e in _drops.entries) {
+      final k = (t - e.value) / _dropTime;
+      if (k >= .36 && _dusted.add(e.key) && session != null && data != null) {
+        final hv = houseViewFor(data, session.design);
+        _fx.dust(partAnchor(IsoDraw(session.iso), hv, e.key) + const Offset(0, 6),
+            n: e.key == PartSlot.extra ? 6 : 12);
+      }
+    }
+    _drops.removeWhere((_, s) => t - s > _dropTime);
+    if (_drops.isEmpty) _dusted.clear();
+    setState(() {});
+  }
+
+  Map<PartSlot, double> get _lift => {
+        for (final e in _drops.entries)
+          e.key: (1 - Curves.bounceOut.transform(((_now - e.value) / _dropTime).clamp(0.0, 1.0))) *
+              1.3,
+      };
 
   Future<void> _saveDialog(BuildSession session) async {
     final ctrlText = TextEditingController(
       text:
           '${session.level.nameTh} ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}',
     );
+    AudioManager.instance.sfx(Sfx.panelOpen);
     final name = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: DPColors.panel,
-        title: Text(
-          'บันทึกแบบบ้าน',
-          style: AppFonts.thai(size: 18, weight: FontWeight.w700),
-        ),
-        content: TextField(
-          controller: ctrlText,
-          autofocus: true,
-          maxLength: 24,
-          style: AppFonts.thai(),
-          decoration: const InputDecoration(labelText: 'ชื่อแบบบ้าน'),
-          onSubmitted: (v) => Navigator.of(ctx).pop(v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('ยกเลิก'),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: Space.all2,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: PixelPanel(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  const PixelIcon(PxIcon.save, size: 22, color: DPColors.gold),
+                  const SizedBox(width: Space.x1),
+                  Text('บันทึกแบบบ้าน', style: AppText.title(color: DPColors.gold)),
+                ]),
+                const SizedBox(height: Space.x2),
+                TextField(
+                  controller: ctrlText,
+                  autofocus: true,
+                  maxLength: 24,
+                  style: AppText.body(),
+                  decoration: const InputDecoration(labelText: 'ชื่อแบบบ้าน'),
+                  onSubmitted: (v) => Navigator.of(ctx).pop(v),
+                ),
+                const SizedBox(height: Space.x1),
+                Row(children: [
+                  Expanded(
+                    child: PixelButton(
+                      label: 'ยกเลิก',
+                      expand: true,
+                      variant: ButtonVariant.secondary,
+                      sound: Sfx.back,
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ),
+                  const SizedBox(width: Space.x2),
+                  Expanded(
+                    child: PixelButton(
+                      label: 'บันทึก',
+                      expand: true,
+                      onPressed: () => Navigator.of(ctx).pop(ctrlText.text),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(ctrlText.text),
-            child: const Text('บันทึก'),
-          ),
-        ],
+        ),
       ),
     );
     if (name == null || name.trim().isEmpty || !mounted) return;
     final ok = ref
         .read(progressProvider.notifier)
         .saveDesign(name.trim(), session.level.id, session.design);
+    if (ok) AudioManager.instance.sfx(Sfx.unlock);
     _toast(
       ok
           ? 'บันทึก "${name.trim()}" แล้ว'
@@ -122,16 +204,25 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
       );
   }
 
-  void _report(EditResult r) {
+  /// ผลตอบกลับทันทีของการแก้แบบบ้าน (เสียง + ภาพ ภายในเฟรมเดียว)
+  void _report(EditResult r, {PartSlot? slot, String? materialId}) {
     switch (r) {
       case EditResult.overBudget:
+        UiFeedback.denied();
+        _budgetShake.shake();
         _toast('งบไม่พอ ลองเลือกวัสดุที่ถูกกว่า');
       case EditResult.blocked:
+        UiFeedback.denied();
         _toast('วางตรงนี้ไม่ได้');
       case EditResult.locked:
+        UiFeedback.denied();
         _toast('วัสดุนี้ยังล็อกอยู่');
       case EditResult.ok:
-        SoundService.instance.sfx(Sfx.place);
+        UiFeedback.place(materialId ?? 'w_wood');
+        if (slot != null && !Motion.reduced) {
+          _drops[slot] = _now;
+          _dusted.remove(slot);
+        }
     }
   }
 
@@ -146,18 +237,55 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
     final progress = ref.watch(progressProvider);
     final story = session.level.mode == LevelMode.story;
 
-    final scene = IsoSceneView(
-      model: SceneModel(
-        heights: session.design.heights,
-        elements: session.design.elements,
-        house: houseViewFor(data, session.design, skin: progress.skin),
-        rotation: session.rotation,
+    final scene = Stack(children: [
+      Positioned.fill(
+        child: RepaintBoundary(
+          child: IsoSceneView(
+            fx: _fx,
+            onTick: _tick,
+            model: SceneModel(
+              heights: session.design.heights,
+              elements: session.design.elements,
+              house: houseViewFor(data, session.design, skin: progress.skin, lift: _lift),
+              rotation: session.rotation,
+            ),
+            onTapTile: (p) {
+              if (!session.layoutTab) ctrl.openLayout();
+              _report(ctrl.tapTile(p), materialId: 'w_brick');
+            },
+          ),
+        ),
       ),
-      onTapTile: (p) {
-        if (!session.layoutTab) ctrl.openLayout();
-        _report(ctrl.tapTile(p));
-      },
-    );
+      // ปุ่มลอยบนฉาก: ย้อน / หมุน
+      Positioned(
+        left: Space.x1,
+        bottom: Space.x1,
+        child: Row(children: [
+          PixelButton(
+            label: '',
+            tooltip: 'ย้อนกลับหนึ่งขั้น',
+            pxIcon: PxIcon.undo,
+            compact: true,
+            variant: ButtonVariant.secondary,
+            sound: Sfx.back,
+            onPressed: session.history.isEmpty
+                ? null
+                : () {
+                    if (!ctrl.undo()) _toast('ไม่มีอะไรให้ย้อน');
+                  },
+          ),
+          const SizedBox(width: Space.x1),
+          PixelButton(
+            label: '',
+            tooltip: 'หมุนมุมมอง',
+            pxIcon: PxIcon.rotate,
+            compact: true,
+            variant: ButtonVariant.secondary,
+            onPressed: ctrl.rotate,
+          ),
+        ]),
+      ),
+    ]);
 
     return Scaffold(
       backgroundColor: DPColors.bg,
@@ -170,18 +298,14 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                 final top = _TopBar(
                   session: session,
                   spent: data.designCost(session.design),
-                  onUndo: () {
-                    if (!ctrl.undo()) _toast('ไม่มีอะไรให้ย้อน');
-                  },
-                  onRotate: () => ctrl.rotate(),
                   testShake: _testShake,
+                  budgetShake: _budgetShake,
                   onTest: () {
                     if (!session.design.house.complete) {
                       _testShake.shake();
+                      UiFeedback.denied();
                       final missing = PartSlot.structural
-                          .where(
-                            (p) => !session.design.house.parts.containsKey(p),
-                          )
+                          .where((p) => !session.design.house.parts.containsKey(p))
                           .map((p) => p.th)
                           .join(', ');
                       _toast('ยังไม่ได้เลือก: $missing');
@@ -192,11 +316,7 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                       focus.set('start');
                     }
                     if (widget.onTest == null) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const DisasterSelectScreen(),
-                        ),
-                      );
+                      pushPixel<void>(context, const DisasterSelectScreen());
                     } else {
                       widget.onTest!();
                     }
@@ -236,7 +356,7 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                     top,
                     Expanded(child: scene),
                     SizedBox(
-                      height: (c.maxHeight * .36).clamp(220.0, 300.0),
+                      height: (c.maxHeight * .38).clamp(236.0, 310.0),
                       child: panel,
                     ),
                   ],
@@ -256,9 +376,7 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                     _dismissedLevel = session.level.id;
                     _replayStory = false;
                   });
-                  ref
-                      .read(progressProvider.notifier)
-                      .markStorySeen(session.level.id);
+                  ref.read(progressProvider.notifier).markStorySeen(session.level.id);
                 },
               ),
           ],
@@ -272,10 +390,9 @@ class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.session,
     required this.spent,
-    required this.onUndo,
-    required this.onRotate,
     required this.onTest,
     required this.testShake,
+    required this.budgetShake,
     required this.compact,
     required this.story,
     required this.onSave,
@@ -284,38 +401,69 @@ class _TopBar extends StatelessWidget {
 
   final VoidCallback onSave;
   final VoidCallback onHelp;
-
   final BuildSession session;
   final int spent;
-  final VoidCallback onUndo;
-  final VoidCallback onRotate;
   final VoidCallback onTest;
   final ShakeController testShake;
+  final ShakeController budgetShake;
   final bool compact;
   final bool story;
+
+  Future<void> _menu(BuildContext context) async {
+    final box = context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(Offset(0, box.size.height));
+    AudioManager.instance.sfx(Sfx.panelOpen);
+    final v = await showMenu<int>(
+      context: context,
+      color: DPColors.panel,
+      position: RelativeRect.fromLTRB(origin.dx, origin.dy, origin.dx + 1, origin.dy + 1),
+      items: [
+        PopupMenuItem(
+          value: 0,
+          child: Row(children: [
+            const PixelIcon(PxIcon.save, size: 18, color: DPColors.gold),
+            const SizedBox(width: Space.x1),
+            Text('บันทึกแบบบ้าน', style: AppText.body()),
+          ]),
+        ),
+        if (story)
+          PopupMenuItem(
+            value: 1,
+            child: Row(children: [
+              const PixelIcon(PxIcon.book, size: 18, color: DPColors.gold),
+              const SizedBox(width: Space.x1),
+              Text('ฟังบทสอนอีกครั้ง', style: AppText.body()),
+            ]),
+          ),
+      ],
+    );
+    if (v == 0) onSave();
+    if (v == 1) onHelp();
+  }
 
   @override
   Widget build(BuildContext context) {
     final budget = session.level.budget;
     final left = budget == null ? null : budget - spent;
-    final budgetText = budget == null
-        ? '∞'
-        : (compact ? '$left' : '$left/$budget');
     final complete = session.design.house.complete;
+    final over = left != null && left < 0;
+    final budgetStyle = AppText.number(
+        size: compact ? 15 : 16, color: over ? DPColors.dangerText : DPColors.cream);
     return Container(
       color: DPColors.panelLo,
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      padding: const EdgeInsets.fromLTRB(Space.x1, Space.x1, Space.x1, Space.x1),
       child: Row(
         children: [
           PixelButton(
             label: '',
-            icon: Icons.arrow_back,
+            tooltip: 'ย้อนกลับ',
+            pxIcon: PxIcon.back,
             compact: true,
-            color: DPColors.panelHi,
-            textColor: DPColors.cream,
+            variant: ButtonVariant.secondary,
+            sound: Sfx.back,
             onPressed: () => Navigator.of(context).maybePop(),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: Space.x1),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,79 +471,68 @@ class _TopBar extends StatelessWidget {
               children: [
                 Text(
                   session.level.mode == LevelMode.story
-                      ? 'ด่าน ${session.level.number}: ${session.level.nameTh}'
+                      ? (compact
+                          ? 'ด่าน ${session.level.number}'
+                          : 'ด่าน ${session.level.number}: ${session.level.nameTh}')
                       : session.level.nameTh,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppFonts.thai(
-                    size: compact ? 14 : 17,
-                    weight: FontWeight.w700,
-                    color: DPColors.gold,
-                  ),
+                  style: AppText.body(color: DPColors.gold, weight: FontWeight.w700)
+                      .copyWith(height: 1.35),
                 ),
                 if (!compact)
                   Text(
                     session.level.hazards
                         .map((s) => '${s.hazard.th}(${s.severity.th})')
                         .join(' → '),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppFonts.thai(size: 12, color: DPColors.muted),
+                    style: AppText.small().copyWith(height: 1.35),
                   ),
               ],
             ),
           ),
           TutorialTarget(
             id: 'budget',
-            child: PixelBadge(
-              text: budgetText,
-              icon: Icons.monetization_on,
-              textColor: left != null && left < 0
-                  ? DPColors.danger
-                  : DPColors.cream,
-            ),
-          ),
-          const SizedBox(width: 6),
-          PixelButton(
-            label: '',
-            icon: Icons.undo,
-            compact: true,
-            color: DPColors.panelHi,
-            textColor: DPColors.cream,
-            onPressed: session.history.isEmpty ? null : onUndo,
-          ),
-          const SizedBox(width: 4),
-          PixelButton(
-            label: '',
-            icon: Icons.rotate_90_degrees_ccw,
-            compact: true,
-            color: DPColors.panelHi,
-            textColor: DPColors.cream,
-            onPressed: onRotate,
-          ),
-          SizedBox(
-            width: 32,
-            child: PopupMenuButton<int>(
-              tooltip: 'เมนู',
-              color: DPColors.panel,
-              padding: EdgeInsets.zero,
-              iconSize: 22,
-              icon: const Icon(Icons.more_vert, color: DPColors.cream),
-              onSelected: (v) => v == 0 ? onSave() : onHelp(),
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                  value: 0,
-                  child: Text('บันทึกแบบบ้าน', style: AppFonts.thai(size: 14)),
+            child: Shake(
+              controller: budgetShake,
+              child: CustomPaint(
+                painter: PixelFramePainter(
+                    fill: DPColors.panelHi,
+                    border: over ? DPColors.dangerText : DPColors.ink,
+                    px: 2,
+                    shadowOffset: 2,
+                    bevel: false),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(Space.x1, Space.half, Space.x1 + 2, Space.half + 2),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const PixelIcon(PxIcon.coin, size: 18, semanticLabel: 'งบ'),
+                    const SizedBox(width: Space.half + 2),
+                    if (left == null)
+                      Text('∞', style: budgetStyle)
+                    else
+                      CountText(left,
+                          style: budgetStyle,
+                          duration: Motion.normal,
+                          format: (n) => compact ? '$n' : '$n/$budget'),
+                  ]),
                 ),
-                if (story)
-                  PopupMenuItem(
-                    value: 1,
-                    child: Text(
-                      'ฟังบทสอนอีกครั้ง',
-                      style: AppFonts.thai(size: 14),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
+          const SizedBox(width: Space.x1),
+          Builder(
+            builder: (ctx) => PixelButton(
+              label: '',
+              tooltip: 'เมนู',
+              pxIcon: PxIcon.more,
+              compact: true,
+              variant: ButtonVariant.secondary,
+              sound: null,
+              onPressed: () => _menu(ctx),
+            ),
+          ),
+          const SizedBox(width: Space.x1),
           TutorialTarget(
             id: 'test',
             child: Shake(
@@ -404,7 +541,8 @@ class _TopBar extends StatelessWidget {
                 label: 'TEST',
                 pixelFont: true,
                 compact: true,
-                color: complete ? DPColors.gold : const Color(0xFF7D6A4A),
+                // ยังไม่ครบ = ดูเป็นปุ่มรอง แต่ยังกดได้เพื่อบอกว่าขาดอะไร
+                variant: complete ? ButtonVariant.primary : ButtonVariant.secondary,
                 onPressed: onTest,
               ),
             ),
@@ -414,6 +552,8 @@ class _TopBar extends StatelessWidget {
     );
   }
 }
+
+typedef _Reporter = void Function(EditResult r, {PartSlot? slot, String? materialId});
 
 class _BuildPanel extends ConsumerWidget {
   const _BuildPanel({
@@ -428,7 +568,7 @@ class _BuildPanel extends ConsumerWidget {
   final BuildSession session;
   final Progress progress;
   final bool wide;
-  final ValueChanged<EditResult> onReport;
+  final _Reporter onReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -437,7 +577,7 @@ class _BuildPanel extends ConsumerWidget {
       children: [
         _Tab(
           id: 'tab_layout',
-          icon: Icons.map,
+          icon: PxIcon.map,
           label: 'ผัง',
           selected: session.layoutTab,
           onTap: ctrl.openLayout,
@@ -445,7 +585,7 @@ class _BuildPanel extends ConsumerWidget {
         for (final p in PartSlot.values)
           _Tab(
             id: 'tab_${p.name}',
-            icon: categoryIcons[p]!,
+            icon: PxIcon.part(p),
             label: categoryShort[p]!,
             selected: !session.layoutTab && session.category == p,
             done: p == PartSlot.extra
@@ -456,7 +596,7 @@ class _BuildPanel extends ConsumerWidget {
       ],
     );
     final body = session.layoutTab
-        ? _LayoutTools(session: session, wide: wide, onReport: onReport)
+        ? _LayoutTools(session: session, onReport: onReport)
         : _MaterialList(
             data: data,
             session: session,
@@ -466,12 +606,20 @@ class _BuildPanel extends ConsumerWidget {
           );
     return Container(
       color: DPColors.panelLo,
-      padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+      padding: const EdgeInsets.all(Space.x1),
       child: Column(
         children: [
           tabs,
-          const SizedBox(height: 6),
-          Expanded(child: body),
+          const SizedBox(height: Space.x1),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Motion.reduced ? Duration.zero : Motion.fast,
+              child: KeyedSubtree(
+                key: ValueKey(session.layoutTab ? 'layout' : session.category.name),
+                child: body,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -489,7 +637,7 @@ class _Tab extends StatelessWidget {
   });
 
   final String id;
-  final IconData icon;
+  final PxIcon icon;
   final String label;
   final bool selected;
   final bool done;
@@ -497,6 +645,7 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = selected ? DPColors.ink : DPColors.cream;
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 1.5),
@@ -506,51 +655,51 @@ class _Tab extends StatelessWidget {
             button: true,
             selected: selected,
             label: label,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: CustomPaint(
-                painter: PixelBoxPainter(
-                  fill: selected ? DPColors.gold : DPColors.panel,
-                  px: 2,
-                ),
-                child: SizedBox(
-                  height: 50,
-                  child: Stack(
-                    children: [
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              icon,
-                              size: 20,
-                              color: selected ? DPColors.ink : DPColors.cream,
-                            ),
-                            Text(
-                              label,
-                              maxLines: 1,
-                              overflow: TextOverflow.clip,
-                              style: AppFonts.thai(
-                                size: 10.5,
-                                color: selected ? DPColors.ink : DPColors.cream,
-                                height: 1.1,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapDown: (_) => UiFeedback.tap(),
+                onTap: onTap,
+                child: CustomPaint(
+                  painter: PixelBoxPainter(
+                    fill: selected ? DPColors.gold : DPColors.navy,
+                    px: 2,
+                  ),
+                  child: SizedBox(
+                    height: 54,
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              PixelIcon(icon, size: 20, color: fg),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: AppText.small(color: fg, weight: FontWeight.w600)
+                                      .copyWith(height: 1.3),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (done)
-                        const Positioned(
-                          right: 3,
-                          top: 3,
-                          child: Icon(
-                            Icons.circle,
-                            size: 7,
-                            color: DPColors.ok,
+                            ],
                           ),
                         ),
-                    ],
+                        if (done)
+                          Positioned(
+                            right: 3,
+                            top: 3,
+                            child: Container(
+                                width: 6,
+                                height: 6,
+                                color: selected ? DPColors.ink : DPColors.ok),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -575,7 +724,7 @@ class _MaterialList extends ConsumerWidget {
   final BuildSession session;
   final Progress progress;
   final bool wide;
-  final ValueChanged<EditResult> onReport;
+  final _Reporter onReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -601,27 +750,28 @@ class _MaterialList extends ConsumerWidget {
             selected: selected,
             locked: locked,
             affordable: !ctrl.wouldExceed(slot, m.id),
-            lockText: m.unlockLevel > 0
-                ? 'ปลดด่าน ${m.unlockLevel} / ร้าน'
-                : 'ซื้อในร้าน',
-            width: wide ? null : 150,
+            lockText: m.unlockLevel > 0 ? 'ปลดด่าน ${m.unlockLevel} / ร้าน' : 'ซื้อในร้าน',
+            width: wide ? null : 156,
             onTap: () {
               if (locked) {
                 onReport(EditResult.locked);
                 return;
               }
-              onReport(ctrl.selectMaterial(slot, m.id));
+              final r = ctrl.selectMaterial(slot, m.id);
+              // เอาอุปกรณ์เสริมออก = ไม่ต้องตกลงมา
+              final removed = slot == PartSlot.extra && selected;
+              onReport(r, slot: removed ? null : slot, materialId: m.id);
             },
           );
         }(),
     ];
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+      padding: const EdgeInsets.fromLTRB(Space.half, 0, Space.half, Space.x1),
       child: Text(
         slot == PartSlot.extra
-            ? 'อุปกรณ์เสริม (เลือกได้หลายชิ้น)'
-            : '${slot.th}: แตะการ์ดเพื่อเลือกวัสดุ',
-        style: AppFonts.thai(size: 12, color: DPColors.muted),
+            ? 'อุปกรณ์เสริม (เลือกได้หลายชิ้น) · แตะค้างดูรายละเอียด'
+            : '${slot.th}: แตะการ์ดเพื่อเลือก · แตะค้างดูรายละเอียด',
+        style: AppText.small().copyWith(height: 1.35),
       ),
     );
     if (wide) {
@@ -629,13 +779,20 @@ class _MaterialList extends ConsumerWidget {
         children: [
           header,
           Expanded(
-            child: GridView.count(
-              crossAxisCount: 2,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 1.25,
-              children: cards,
-            ),
+            child: LayoutBuilder(builder: (context, c) {
+              final cols = c.maxWidth >= 360 ? 2 : 1;
+              return GridView.builder(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: Space.x1,
+                  crossAxisSpacing: Space.x1,
+                  mainAxisExtent: 150,
+                ),
+                padding: const EdgeInsets.only(top: Space.half, bottom: Space.x1),
+                itemCount: cards.length,
+                itemBuilder: (_, i) => cards[i],
+              );
+            }),
           ),
         ],
       );
@@ -647,9 +804,10 @@ class _MaterialList extends ConsumerWidget {
         Expanded(
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(top: Space.half, right: Space.x1),
             itemCount: cards.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, i) => cards[i],
+            separatorBuilder: (_, _) => const SizedBox(width: Space.x1),
+            itemBuilder: (_, i) => Align(alignment: Alignment.topCenter, child: cards[i]),
           ),
         ),
       ],
@@ -658,70 +816,54 @@ class _MaterialList extends ConsumerWidget {
 }
 
 class _LayoutTools extends ConsumerWidget {
-  const _LayoutTools({
-    required this.session,
-    required this.wide,
-    required this.onReport,
-  });
+  const _LayoutTools({required this.session, required this.onReport});
 
   final BuildSession session;
-  final bool wide;
-  final ValueChanged<EditResult> onReport;
+  final _Reporter onReport;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ctrl = ref.read(gameControllerProvider.notifier);
     final h = session.design.house;
-    Widget stepper(
-      String label,
-      int value,
-      int min,
-      int max,
-      void Function(int) set,
-    ) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: AppFonts.thai(size: 13)),
-        const SizedBox(width: 4),
-        PixelButton(
-          label: '',
-          icon: Icons.remove,
-          compact: true,
-          color: DPColors.panelHi,
-          textColor: DPColors.cream,
-          onPressed: value > min ? () => set(value - 1) : null,
-        ),
-        SizedBox(
-          width: 26,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.center,
-            style: AppFonts.mono(size: 15),
-          ),
-        ),
-        PixelButton(
-          label: '',
-          icon: Icons.add,
-          compact: true,
-          color: DPColors.panelHi,
-          textColor: DPColors.cream,
-          onPressed: value < max ? () => set(value + 1) : null,
-        ),
-      ],
-    );
+    Widget stepper(String label, int value, int min, int max, void Function(int) set) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: AppText.body()),
+            const SizedBox(width: Space.half),
+            PixelButton(
+              label: '',
+              tooltip: 'ลด$label',
+              pxIcon: PxIcon.minus,
+              compact: true,
+              variant: ButtonVariant.secondary,
+              onPressed: value > min ? () => set(value - 1) : null,
+            ),
+            SizedBox(
+              width: 28,
+              child: Text('$value', textAlign: TextAlign.center, style: AppText.number()),
+            ),
+            PixelButton(
+              label: '',
+              tooltip: 'เพิ่ม$label',
+              pxIcon: PxIcon.plus,
+              compact: true,
+              variant: ButtonVariant.secondary,
+              onPressed: value < max ? () => set(value + 1) : null,
+            ),
+          ],
+        );
     final tools = Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: Space.x1,
+      runSpacing: Space.x1,
       children: [
         for (final t in BuildTool.values)
           TutorialTarget(
             id: 'tool_${t.name}',
             child: PixelButton(
               label: t.th,
-              icon: toolIcons[t],
+              pxIcon: toolIcons[t],
               compact: true,
-              color: session.tool == t ? DPColors.gold : DPColors.panelHi,
-              textColor: session.tool == t ? DPColors.ink : DPColors.cream,
+              variant: session.tool == t ? ButtonVariant.primary : ButtonVariant.secondary,
               onPressed: () => ctrl.setTool(t),
             ),
           ),
@@ -730,28 +872,25 @@ class _LayoutTools extends ConsumerWidget {
     final hint = switch (session.tool) {
       BuildTool.house => 'แตะช่องบนเกาะเพื่อย้ายบ้าน',
       BuildTool.erase => 'แตะองค์ประกอบเพื่อลบ',
-      final t =>
-        'แตะช่องเพื่อวาง${t.th} (ราคา ${t.element!.cost}) แตะซ้ำเพื่อเอาออก',
+      final t => 'แตะช่องเพื่อวาง${t.th} (ราคา ${t.element!.cost}) แตะซ้ำเพื่อเอาออก',
     };
     return ListView(
-      scrollDirection: wide ? Axis.vertical : Axis.vertical,
+      padding: const EdgeInsets.only(bottom: Space.x1),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
-          child: Text(
-            hint,
-            style: AppFonts.thai(size: 12, color: DPColors.muted),
-          ),
+          padding: const EdgeInsets.fromLTRB(Space.half, 0, Space.half, Space.x1),
+          child: Text(hint, style: AppText.small().copyWith(height: 1.35)),
         ),
         tools,
-        const SizedBox(height: 10),
+        const SizedBox(height: Space.x2),
         Wrap(
-          spacing: 12,
-          runSpacing: 8,
+          spacing: Space.x2,
+          runSpacing: Space.x1,
           children: [
-            stepper('กว้าง', h.w, 2, 4, (v) => onReport(ctrl.resize(v, h.h))),
-            stepper('ยาว', h.h, 2, 4, (v) => onReport(ctrl.resize(h.w, v))),
-            stepper('ชั้น', h.floors, 1, 2, (v) => onReport(ctrl.setFloors(v))),
+            stepper('กว้าง', h.w, 2, 4, (v) => onReport(ctrl.resize(v, h.h), materialId: 'w_wood')),
+            stepper('ยาว', h.h, 2, 4, (v) => onReport(ctrl.resize(h.w, v), materialId: 'w_wood')),
+            stepper('ชั้น', h.floors, 1, 2,
+                (v) => onReport(ctrl.setFloors(v), materialId: 'w_brick')),
           ],
         ),
       ],

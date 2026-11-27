@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models/part_slot.dart';
 import '../theme/colors.dart';
 import '../theme/text.dart';
+import '../theme/tokens.dart';
 import 'house_painter.dart';
 import 'iso_draw.dart';
 import 'scene_painter.dart';
@@ -24,11 +25,24 @@ class Particle {
   Offset pos;
   Offset vel;
   double life;
-  final double maxLife;
-  final Color color;
-  final double size;
-  final double gravity;
-  final String? text;
+  double maxLife;
+  Color color;
+  double size;
+  double gravity;
+  String? text;
+
+  /// ใช้วัตถุเดิมซ้ำ (pool) แทนการสร้างใหม่ทุกครั้ง
+  void reset(Offset pos, Offset vel, double life, Color color,
+      {double size = 3, double gravity = 0, String? text}) {
+    this.pos = pos;
+    this.vel = vel;
+    this.life = life;
+    maxLife = life;
+    this.color = color;
+    this.size = size;
+    this.gravity = gravity;
+    this.text = text;
+  }
 
   double get alpha => (life / maxLife).clamp(0.0, 1.0);
 
@@ -54,12 +68,37 @@ class DisasterFx implements SceneFx {
   double flash = 0;
   Offset? boltTarget;
   final List<Particle> particles = [];
+  final List<Particle> _pool = [];
   final _rng = math.Random(7);
+
+  /// จำกัดจำนวนอนุภาคพร้อมกัน (กันเฟรมตก)
+  static const maxParticles = 300;
+
+  /// แรงกระแทก (จอสั่นชั่วครู่ตอนโดนหนัก / บ้านพัง) 0..1
+  double kick = 0;
+
+  /// แฟลชขาว 1 เฟรมตอนฟ้าแลบ
+  bool _white = false;
+
+  void _spawn(Offset pos, Offset vel, double life, Color color,
+      {double size = 3, double gravity = 0, String? text}) {
+    if (particles.length >= maxParticles) return;
+    final p = _pool.isNotEmpty
+        ? (_pool.removeLast()
+          ..reset(pos, vel, life, color, size: size, gravity: gravity, text: text))
+        : Particle(
+            pos: pos, vel: vel, life: life, color: color, size: size, gravity: gravity, text: text);
+    particles.add(p);
+  }
+
+  void bump(double amount) => kick = math.min(1, kick + amount);
 
   @override
   Offset get shake {
-    if (hazard != Hazard.quake || intensity <= 0) return Offset.zero;
-    final amp = intensity * (2 + severity * 2.5);
+    if (Motion.reduced) return Offset.zero;
+    final quake = hazard == Hazard.quake ? intensity * (2 + severity * 2.5) : 0.0;
+    final amp = quake + kick * 8;
+    if (amp <= 0) return Offset.zero;
     return Offset(
       (math.sin(time * 53) * amp).roundToDouble(),
       (math.cos(time * 41) * amp * .5).roundToDouble(),
@@ -69,51 +108,53 @@ class DisasterFx implements SceneFx {
   void update(double dt) {
     time += dt;
     flash = math.max(0, flash - dt * 3.5);
+    kick = math.max(0, kick - dt * 2.5);
     for (final p in particles) {
       p.step(dt);
     }
-    particles.removeWhere((p) => p.life <= 0);
+    for (var i = particles.length - 1; i >= 0; i--) {
+      if (particles[i].life <= 0) _pool.add(particles.removeAt(i));
+    }
     // ควัน/ขี้เถ้าตอนไฟไหม้
     if (hazard == Hazard.fire && intensity > .2 && _rng.nextDouble() < intensity * .6) {
       final a = _rng.nextDouble() * math.pi * 2;
-      particles.add(Particle(
-        pos: Offset(math.cos(a) * 200, 80 + math.sin(a) * 90),
-        vel: Offset(10 + _rng.nextDouble() * 15, -20 - _rng.nextDouble() * 20),
-        life: 2.5,
-        color: const Color(0xFF6A6460),
-        size: 6,
-      ));
+      _spawn(Offset(math.cos(a) * 200, 80 + math.sin(a) * 90),
+          Offset(10 + _rng.nextDouble() * 15, -20 - _rng.nextDouble() * 20), 2.5, const Color(0xFF6A6460),
+          size: 6);
     }
   }
 
   void lightning(Offset worldTarget) {
     flash = 1;
+    _white = !Motion.reduced;
     boltTarget = worldTarget;
+  }
+
+  /// ฝุ่นพิกเซลตอนวางชิ้นส่วนลงพื้น
+  void dust(Offset at, {int n = 10, Color color = const Color(0xFFD9C7A3)}) {
+    for (var i = 0; i < n; i++) {
+      final dir = i.isEven ? 1 : -1;
+      _spawn(
+        at + Offset((_rng.nextDouble() - .5) * 24, 0),
+        Offset(dir * (30 + _rng.nextDouble() * 50), -10 - _rng.nextDouble() * 30),
+        .45 + _rng.nextDouble() * .25,
+        color,
+        size: 3 + _rng.nextDouble() * 2,
+        gravity: 90,
+      );
+    }
   }
 
   void debris(Offset at, Color color, {int n = 12}) {
     for (var i = 0; i < n; i++) {
       final a = -math.pi / 2 + (_rng.nextDouble() - .5) * 2.4;
       final s = 60 + _rng.nextDouble() * 90;
-      particles.add(Particle(
-        pos: at,
-        vel: Offset(math.cos(a) * s + (hazard == Hazard.storm ? 60 : 0), math.sin(a) * s),
-        life: 1.4,
-        color: color,
-        size: 3 + _rng.nextDouble() * 3,
-        gravity: 180,
-      ));
+      _spawn(at, Offset(math.cos(a) * s + (hazard == Hazard.storm ? 60 : 0), math.sin(a) * s), 1.4, color, size: 3 + _rng.nextDouble() * 3, gravity: 180);
     }
   }
 
   void damageNumber(Offset at, int value) {
-    particles.add(Particle(
-      pos: at + Offset((_rng.nextDouble() - .5) * 20, 0),
-      vel: const Offset(0, -28),
-      life: 1.0,
-      color: DPColors.danger,
-      text: '-$value',
-    ));
+    _spawn(at + Offset((_rng.nextDouble() - .5) * 20, 0), const Offset(0, -34), 1.1, DPColors.dangerText, text: '-$value');
   }
 
   @override
@@ -227,9 +268,14 @@ class DisasterFx implements SceneFx {
       }
     }
     // ฟ้าแลบ: จอกะพริบ
-    if (flash > 0) {
+    if (Motion.reduced) return;
+    if (_white) {
+      // 1 เฟรมขาวเต็มจอ แล้วค่อยจางเป็นสีฟ้าแลบ
+      _white = false;
+      canvas.drawRect(Offset.zero & size, IsoDraw.fill(const Color(0xE6FFFFFF)));
+    } else if (flash > 0) {
       canvas.drawRect(Offset.zero & size,
-          IsoDraw.fill(DPColors.lightning.withValues(alpha: flash * .55)));
+          IsoDraw.fill(DPColors.lightning.withValues(alpha: flash * .45)));
     }
   }
 

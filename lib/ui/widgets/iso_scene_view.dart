@@ -20,6 +20,8 @@ HouseView houseViewFor(
   double wind = 0,
   double burning = 0,
   double wet = 0,
+  Map<PartSlot, double> lift = const {},
+  Map<PartSlot, double> hurt = const {},
 }) =>
     HouseView(
       house: d.house,
@@ -37,6 +39,8 @@ HouseView houseViewFor(
       wind: wind,
       burning: burning,
       wet: wet,
+      lift: lift,
+      hurt: hurt,
     );
 
 /// ฉากเกาะ Isometric: เวลาเดินด้วย Ticker, บีบซูม/ลากเลื่อน, แตะไทล์

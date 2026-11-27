@@ -50,13 +50,55 @@ class IslandArt {
       draw.p(-0.15, n + 0.15, -0.3),
     ];
     IsoDraw.polygon(canvas, pts, DPColors.seaLight.withValues(alpha: .55));
+    // วงคลื่นซัดเข้าออกรอบเกาะ (ขยายแล้วจาง เป็นจังหวะ)
+    final c = Offset.lerp(pts[0], pts[2], .5)!;
+    for (var r = 0; r < 2; r++) {
+      final k = ((time * .35) + r * .5) % 1;
+      final grow = 1 + .04 + k * .06;
+      final ring = [for (final p in pts) c + (p - c) * grow];
+      final paint = IsoDraw.stroke(DPColors.foam.withValues(alpha: (1 - k) * .45), 2);
+      for (var i = 0; i < 4; i++) {
+        canvas.drawLine(ring[i], ring[(i + 1) % 4], paint);
+      }
+    }
+    // ฟองคลื่นวิ่งเลียบชายฝั่ง
     final foam = IsoDraw.stroke(DPColors.foam, 2);
     for (var i = 0; i < 4; i++) {
       final p0 = pts[i], p1 = pts[(i + 1) % 4];
       for (var k = 0; k < 6; k++) {
-        final t = ((k / 6) + (math.sin(a + k) * .02)) % 1;
+        final t = ((k / 6) + time * .03 + (math.sin(a + k) * .02)) % 1;
         final q = Offset.lerp(p0, p1, t)!;
-        canvas.drawLine(q, q + const Offset(6, 0), foam);
+        final len = 4 + (math.sin(a * 1.3 + k * 2) + 1) * 3;
+        canvas.drawLine(q, q + Offset(len.roundToDouble(), 0), foam);
+      }
+    }
+  }
+
+  /// เมฆพิกเซลลอยผ่านช้า ๆ (พิกัดจอ) — ลมแรงเมฆเร็วและเข้มขึ้น
+  void paintClouds(Canvas canvas, Size size, double time, {double wind = 0}) {
+    const blocks = [
+      [0, 1, 1, 1, 0, 0],
+      [1, 1, 1, 1, 1, 0],
+      [1, 1, 1, 1, 1, 1],
+    ];
+    final px = (size.width / 160).clamp(4.0, 8.0).floorToDouble();
+    final color = Color.lerp(const Color(0xFF5C7590), const Color(0xFF3A4C60), wind)!
+        .withValues(alpha: .55);
+    final p = IsoDraw.fill(color);
+    final span = size.width + 40 * px;
+    for (var i = 0; i < 4; i++) {
+      final speed = 6 + i * 3 + wind * 30;
+      final x = ((i * 0.29 * span + time * speed) % span) - 20 * px;
+      final y = size.height * (.04 + i * .07);
+      final s = i.isEven ? 2.0 : 3.0;
+      for (var r = 0; r < blocks.length; r++) {
+        for (var c = 0; c < blocks[r].length; c++) {
+          if (blocks[r][c] == 0) continue;
+          canvas.drawRect(
+              Rect.fromLTWH((x + c * px * s).floorToDouble(), (y + r * px * s).floorToDouble(),
+                  px * s, px * s),
+              p);
+        }
       }
     }
   }

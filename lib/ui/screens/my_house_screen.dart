@@ -8,9 +8,13 @@ import '../../core/models/part_slot.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/scene_painter.dart';
+import '../widgets/pixel_route.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
+import '../../services/audio_manager.dart';
 import '../theme/text.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import '../widgets/iso_scene_view.dart';
 import 'build_screen.dart';
 import 'level_select_screen.dart' show challengeUnlockAfter;
@@ -53,7 +57,7 @@ class MyHouseScreen extends ConsumerWidget {
             title: 'บ้านของฉัน',
             onBack: () => Navigator.of(context).maybePop(),
             trailing: PixelBadge(
-                text: '${saved.length}/${Progress.maxSaved}', icon: Icons.save),
+                text: '${saved.length}/${Progress.maxSaved}', pxIcon: PxIcon.save),
           ),
           Expanded(
             child: saved.isEmpty
@@ -99,16 +103,26 @@ class _SavedTile extends ConsumerWidget {
             .map((id) => data.materials[id]?.nameTh ?? id)
             .join(' · ');
     final d = entry.savedAt;
+    final tip = [
+      entry.name,
+      if (level != null) level.nameTh,
+      if (design != null) 'ราคา ${data.designCost(design)}',
+      if (parts.isNotEmpty) parts,
+    ].join('\n');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: GestureDetector(
+      padding: const EdgeInsets.only(bottom: Space.x1),
+      child: Tooltip(
+        message: tip,
+        triggerMode: TooltipTriggerMode.longPress,
+        child: GestureDetector(
+        onTapDown: (_) => AudioManager.instance.sfx(Sfx.panelOpen),
         onTap: design == null || level == null
             ? null
             : () => _preview(context, ref, level, design),
         child: PixelPanel(
           padding: const EdgeInsets.all(10),
           child: Row(children: [
-            const Icon(Icons.home, color: DPColors.gold, size: 28),
+            const PixelIcon(PxIcon.home, color: DPColors.gold, size: 28),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -125,8 +139,9 @@ class _SavedTile extends ConsumerWidget {
                       style: AppFonts.thai(size: 12, color: DPColors.teal)),
               ]),
             ),
-            const Icon(Icons.chevron_right, color: DPColors.muted),
+            const PixelIcon(PxIcon.play, color: DPColors.muted, size: 16),
           ]),
+        ),
         ),
       ),
     );
@@ -169,25 +184,42 @@ class _SavedTile extends ConsumerWidget {
                 Expanded(
                   child: PixelButton(
                     label: 'ลบ',
-                    icon: Icons.delete_outline,
+                    pxIcon: PxIcon.close,
                     expand: true,
-                    color: DPColors.danger,
-                    textColor: DPColors.cream,
+                    variant: ButtonVariant.danger,
                     onPressed: () async {
                       final yes = await showDialog<bool>(
                         context: ctx,
-                        builder: (c2) => AlertDialog(
-                          backgroundColor: DPColors.panel,
-                          content: Text('ลบแบบ "${entry.name}" ใช่ไหม?',
-                              style: AppFonts.thai()),
-                          actions: [
-                            TextButton(
-                                onPressed: () => Navigator.of(c2).pop(false),
-                                child: const Text('ไม่ลบ')),
-                            TextButton(
-                                onPressed: () => Navigator.of(c2).pop(true),
-                                child: const Text('ลบ')),
-                          ],
+                        builder: (c2) => Dialog(
+                          backgroundColor: Colors.transparent,
+                          insetPadding: Space.all2,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 400),
+                            child: PixelPanel(
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Text('ลบแบบ "${entry.name}" ใช่ไหม?',
+                                    textAlign: TextAlign.center, style: AppText.body()),
+                                const SizedBox(height: Space.x2),
+                                Row(children: [
+                                  Expanded(
+                                    child: PixelButton(
+                                        label: 'ไม่ลบ',
+                                        expand: true,
+                                        variant: ButtonVariant.secondary,
+                                        onPressed: () => Navigator.of(c2).pop(false)),
+                                  ),
+                                  const SizedBox(width: Space.x2),
+                                  Expanded(
+                                    child: PixelButton(
+                                        label: 'ลบ',
+                                        expand: true,
+                                        variant: ButtonVariant.danger,
+                                        onPressed: () => Navigator.of(c2).pop(true)),
+                                  ),
+                                ]),
+                              ]),
+                            ),
+                          ),
                         ),
                       );
                       if (yes != true) return;
@@ -201,7 +233,7 @@ class _SavedTile extends ConsumerWidget {
                   flex: 2,
                   child: PixelButton(
                     label: 'โหลดไปสร้างต่อ',
-                    icon: Icons.construction,
+                    pxIcon: PxIcon.hammer,
                     expand: true,
                     enabled: open,
                     onDisabledTap: () => ScaffoldMessenger.of(context).showSnackBar(
@@ -209,8 +241,7 @@ class _SavedTile extends ConsumerWidget {
                     onPressed: () {
                       Navigator.of(ctx).pop();
                       ref.read(gameControllerProvider.notifier).start(level, from: design);
-                      Navigator.of(context).push(
-                          MaterialPageRoute(builder: (_) => const BuildScreen()));
+                      pushPixel<void>(context, const BuildScreen());
                     },
                   ),
                 ),

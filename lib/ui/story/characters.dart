@@ -72,9 +72,15 @@ const _architect = [
 
 /// วาดหน้าตัวละครพิกเซล 16×16 ตามอารมณ์
 class CharacterPainter extends CustomPainter {
-  CharacterPainter(this.speaker, this.mood);
+  CharacterPainter(this.speaker, this.mood,
+      {this.blink = false, this.mouthOpen = false, this.bob = 0});
   final Speaker speaker;
   final Mood mood;
+
+  /// หลับตา 1 จังหวะ, อ้าปากตอนพูด, หายใจ (เลื่อนตัวขึ้นลงเป็นพิกเซล)
+  final bool blink;
+  final bool mouthOpen;
+  final int bob;
 
   List<String> _map() {
     final base = [...(speaker == Speaker.engineer ? _engineer : _architect)]
@@ -138,6 +144,17 @@ class CharacterPainter extends CustomPainter {
           set(eyeRow - 1, c, 'e');
         }
     }
+    if (mouthOpen && mood != Mood.surprised && mouthCols.isNotEmpty) {
+      final mid = mouthCols[mouthCols.length ~/ 2];
+      set(mouthRow + 1, mid - 1, 'e');
+      set(mouthRow + 1, mid, 'e');
+    }
+    if (blink) {
+      for (var c = 0; c < 16; c++) {
+        if (base[eyeRow][c] == 'e') base[eyeRow][c] = 's';
+        if (base[eyeRow - 1][c] == 'e') base[eyeRow - 1][c] = 's';
+      }
+    }
     return [for (final r in base) r.join()];
   }
 
@@ -153,37 +170,91 @@ class CharacterPainter extends CustomPainter {
         final c = _palette[map[y][x]];
         if (c == null) continue;
         paint.color = c;
+        // หายใจ: ทั้งตัวขยับลง 1 พิกเซลครึ่งจังหวะ
+        final dy = bob;
         canvas.drawRect(
-            Rect.fromLTWH(off.dx + x * px, off.dy + y * px, px, px), paint);
+            Rect.fromLTWH(off.dx + x * px, off.dy + (y + dy) * px, px, px), paint);
       }
     }
   }
 
   @override
   bool shouldRepaint(CharacterPainter old) =>
-      old.speaker != speaker || old.mood != mood;
+      old.speaker != speaker ||
+      old.mood != mood ||
+      old.blink != blink ||
+      old.mouthOpen != mouthOpen ||
+      old.bob != bob;
 }
 
-/// รูปหน้าตัวละครในกรอบพิกเซล
-class Portrait extends StatelessWidget {
-  const Portrait(
-      {super.key, required this.speaker, this.mood = Mood.normal, this.size = 64});
+/// รูปหน้าตัวละครในกรอบพิกเซล: หายใจ กะพริบตา และขยับปากตอนพูด
+class Portrait extends StatefulWidget {
+  const Portrait({
+    super.key,
+    required this.speaker,
+    this.mood = Mood.normal,
+    this.size = 64,
+    this.talking = false,
+  });
   final Speaker speaker;
   final Mood mood;
   final double size;
+  final bool talking;
+
+  /// ปิดในเทสต์ได้
+  static bool animate = true;
+
+  @override
+  State<Portrait> createState() => _PortraitState();
+}
+
+class _PortraitState extends State<Portrait> with SingleTickerProviderStateMixin {
+  late final AnimationController _c =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 3600));
+
+  @override
+  void initState() {
+    super.initState();
+    if (Portrait.animate) _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: size,
-      height: size,
+      width: widget.size,
+      height: widget.size,
       decoration: BoxDecoration(
-        color: speaker == Speaker.engineer
+        color: widget.speaker == Speaker.engineer
             ? const Color(0xFF2B4A63)
             : const Color(0xFF3C3354),
         border: Border.all(color: DPColors.ink, width: 3),
       ),
-      child: CustomPaint(painter: CharacterPainter(speaker, mood)),
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = _c.value;
+            final ms = t * 3600;
+            return CustomPaint(
+              painter: CharacterPainter(
+                widget.speaker,
+                widget.mood,
+                // กะพริบตา 2 ครั้งต่อรอบ
+                blink: (ms > 1500 && ms < 1620) || (ms > 3300 && ms < 3420),
+                // ขยับปากทุก ~110ms ระหว่างพิมพ์
+                mouthOpen: widget.talking && (ms ~/ 110).isEven,
+                bob: t > .5 ? 1 : 0,
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

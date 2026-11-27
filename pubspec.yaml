@@ -69,7 +69,8 @@ flutter:
     - assets/sprites/parts/
     - assets/sprites/fx/
     - assets/sprites/characters/
-    - assets/audio/
+    - assets/audio/music/
+    - assets/audio/sfx/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

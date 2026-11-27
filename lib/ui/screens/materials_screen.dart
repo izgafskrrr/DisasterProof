@@ -8,7 +8,9 @@ import '../../state/progress_store.dart';
 import '../painters/house_painter.dart' show materialColor;
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
-import '../theme/text.dart';
+import '../../services/audio_manager.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import '../widgets/material_card.dart';
 import 'build_screen.dart' show categoryIcons, categoryShort;
 
@@ -40,13 +42,12 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
     Widget chip(PartSlot? p) {
       final on = _filter == p;
       return Padding(
-        padding: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.only(right: Space.x1),
         child: PixelButton(
           label: p == null ? 'ทั้งหมด' : categoryShort[p]!,
-          icon: p == null ? Icons.apps : categoryIcons[p],
+          pxIcon: p == null ? PxIcon.book : categoryIcons[p],
           compact: true,
-          color: on ? DPColors.gold : DPColors.panelHi,
-          textColor: on ? DPColors.ink : DPColors.cream,
+          variant: on ? ButtonVariant.primary : ButtonVariant.secondary,
           onPressed: () => setState(() => _filter = p),
         ),
       );
@@ -61,21 +62,21 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
             onBack: () => Navigator.of(context).maybePop(),
           ),
           SizedBox(
-            height: 52,
+            height: 64,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+              padding: const EdgeInsets.fromLTRB(Space.x2, Space.half, Space.x2, Space.x1),
               children: [chip(null), for (final p in PartSlot.values) chip(p)],
             ),
           ),
           Expanded(
             child: GridView.builder(
-              padding: const EdgeInsets.all(8),
+              padding: const EdgeInsets.fromLTRB(Space.x2, Space.x1, Space.x2, Space.x2),
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
-                mainAxisExtent: 172,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
+                mainAxisExtent: 176,
+                crossAxisSpacing: Space.x1,
+                mainAxisSpacing: Space.x1,
               ),
               itemCount: list.length,
               itemBuilder: (context, i) {
@@ -90,7 +91,10 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
                   lockText: m.unlockLevel > 0
                       ? 'ปลดด่าน ${m.unlockLevel}'
                       : 'ซื้อในร้าน',
-                  onTap: () => showMaterialDetail(context, m, locked: locked),
+                  onTap: () {
+                    AudioManager.instance.sfx(Sfx.panelOpen);
+                    showMaterialDetail(context, m, locked: locked);
+                  },
                 );
               },
             ),
@@ -104,18 +108,19 @@ class _MaterialsScreenState extends ConsumerState<MaterialsScreen> {
 /// กล่องรายละเอียดวัสดุ (ใช้ซ้ำในร้านค้า)
 Future<void> showMaterialDetail(BuildContext context, BuildMaterial m,
     {bool locked = false}) {
-  Widget row(IconData icon, String title, String text, Color c) => Padding(
-        padding: const EdgeInsets.only(top: 8),
+  Widget row(PxIcon icon, String title, String text, Color c) => Padding(
+        padding: const EdgeInsets.only(top: Space.x1),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 16, color: c),
-          const SizedBox(width: 6),
+          PixelIcon(icon, size: 16, color: c),
+          const SizedBox(width: Space.x1),
           Expanded(
             child: Text.rich(TextSpan(children: [
               TextSpan(
                   text: '$title  ',
-                  style: AppFonts.thai(size: 13, weight: FontWeight.w700, color: c)),
-              TextSpan(text: text, style: AppFonts.thai(size: 13)),
-            ])),
+                  style: AppText.small(color: c, weight: FontWeight.w700)),
+              TextSpan(text: text, style: AppText.small(color: DPColors.cream)),
+            ], style: const TextStyle(height: 1.45)),
+            ),
           ),
         ]),
       );
@@ -124,7 +129,7 @@ Future<void> showMaterialDetail(BuildContext context, BuildMaterial m,
     context: context,
     builder: (ctx) => Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(16),
+      insetPadding: Space.all2,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: PixelPanel(
@@ -141,8 +146,10 @@ Future<void> showMaterialDetail(BuildContext context, BuildMaterial m,
                         color: materialColor(m.id),
                         border: Border.all(color: DPColors.ink, width: 3),
                       ),
-                      child: Icon(categoryIcons[m.part],
-                          color: DPColors.ink.withValues(alpha: .6)),
+                      child: Center(
+                        child: PixelIcon(categoryIcons[m.part]!,
+                            size: 24, color: DPColors.ink.withValues(alpha: .6)),
+                      ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -150,39 +157,40 @@ Future<void> showMaterialDetail(BuildContext context, BuildMaterial m,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(m.nameTh,
-                                style: AppFonts.thai(
-                                    size: 18,
-                                    weight: FontWeight.w700,
-                                    color: DPColors.gold)),
+                                style: AppText.title(color: DPColors.gold)),
                             Text('${m.nameEn} · ${m.part.th}',
-                                style: AppFonts.thai(
-                                    size: 12, color: DPColors.muted)),
+                                style: AppText.small()),
                           ]),
                     ),
-                    IconButton(
+                    PixelButton(
+                      label: '',
+                      tooltip: 'ปิด',
+                      pxIcon: PxIcon.close,
+                      compact: true,
+                      variant: ButtonVariant.secondary,
+                      sound: Sfx.back,
                       onPressed: () => Navigator.of(ctx).pop(),
-                      icon: const Icon(Icons.close, color: DPColors.cream),
                     ),
                   ]),
                   const SizedBox(height: 8),
                   if (m.part != PartSlot.extra) ResistBars(m: m),
                   const SizedBox(height: 6),
                   Wrap(spacing: 6, runSpacing: 6, children: [
-                    PixelBadge(text: 'ราคา ${m.cost}', icon: Icons.monetization_on),
+                    PixelBadge(text: 'ราคา ${m.cost}', pxIcon: PxIcon.coin),
                     PixelBadge(
                         text: 'น้ำหนัก ${m.weight.toStringAsFixed(1)}',
-                        icon: Icons.fitness_center),
+                        pxIcon: PxIcon.hammer),
                     if (m.raise > 0)
                       PixelBadge(
                           text: 'ยกสูง ${m.raise.toStringAsFixed(1)} ม.',
-                          icon: Icons.height),
-                    if (locked) const PixelBadge(text: 'ยังล็อก', icon: Icons.lock),
+                          pxIcon: PxIcon.foundation),
+                    if (locked) const PixelBadge(text: 'ยังล็อก', pxIcon: PxIcon.lock),
                   ]),
                   const SizedBox(height: 6),
-                  Text(m.desc, style: AppFonts.thai(size: 14)),
-                  row(Icons.thumb_up, 'ข้อดี', m.pros, DPColors.ok),
-                  row(Icons.thumb_down, 'ข้อเสีย', m.cons, DPColors.danger),
-                  row(Icons.public, 'ใช้จริงที่', m.realUse, DPColors.teal),
+                  Text(m.desc, style: AppText.body().copyWith(height: 1.45)),
+                  row(PxIcon.check, 'ข้อดี', m.pros, DPColors.ok),
+                  row(PxIcon.close, 'ข้อเสีย', m.cons, DPColors.dangerText),
+                  row(PxIcon.map, 'ใช้จริงที่', m.realUse, DPColors.teal),
                 ]),
           ),
         ),

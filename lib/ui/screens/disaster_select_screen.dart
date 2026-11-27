@@ -6,16 +6,21 @@ import '../../core/models/part_slot.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../story/tutorial_target.dart';
+import '../widgets/pixel_route.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
-import '../theme/text.dart';
+import '../../services/audio_manager.dart';
+import '../../services/feedback.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import 'simulation_screen.dart';
 
+/// ไอคอนพิกเซลของแต่ละภัย
 const disasterIcons = {
-  Hazard.storm: Icons.cyclone,
-  Hazard.flood: Icons.flood,
-  Hazard.quake: Icons.vibration,
-  Hazard.fire: Icons.local_fire_department,
+  Hazard.storm: PxIcon.wind,
+  Hazard.flood: PxIcon.water,
+  Hazard.quake: PxIcon.quake,
+  Hazard.fire: PxIcon.fire,
 };
 
 const disasterTint = {
@@ -67,8 +72,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
         attempt: progress.attempts[session.level.id] ?? 0,
         previousBest: progress.best[session.level.id],
       );
-      Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => SimulationScreen(run: run)));
+      replacePixel<void>(context, SimulationScreen(run: run));
     }
 
     return Scaffold(
@@ -82,7 +86,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
               free
                   ? 'Sandbox: เลือกภัยได้หลายชนิด (ตามลำดับที่แตะ) และระดับความแรง'
                   : 'ด่านนี้กำหนดภัยไว้แล้ว: ${steps.map((s) => '${s.hazard.th} (${s.severity.th})').join(' → ')}',
-              style: AppFonts.thai(size: 14, color: DPColors.muted),
+              style: AppText.small().copyWith(height: 1.4),
             ),
           ),
           const SizedBox(height: 10),
@@ -112,6 +116,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
                                 .firstOrNull,
                             enabled: free,
                             onTap: () => setState(() {
+                              UiFeedback.tap(Sfx.forHazard(h));
                               if (_picked.contains(h)) {
                                 _picked.remove(h);
                               } else {
@@ -130,7 +135,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Row(children: [
-                Text('ความแรง', style: AppFonts.thai(size: 15)),
+                Text('ความแรง', style: AppText.body()),
                 const SizedBox(width: 10),
                 for (final s in Severity.values)
                   Expanded(
@@ -139,8 +144,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
                       child: PixelButton(
                         label: s.th,
                         compact: true,
-                        color: _sev == s ? DPColors.gold : DPColors.panelHi,
-                        textColor: _sev == s ? DPColors.ink : DPColors.cream,
+                        variant: _sev == s ? ButtonVariant.primary : ButtonVariant.secondary,
                         onPressed: () => setState(() => _sev = s),
                       ),
                     ),
@@ -168,7 +172,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
   }
 }
 
-class _HazardCard extends StatelessWidget {
+class _HazardCard extends StatefulWidget {
   const _HazardCard({
     required this.hazard,
     required this.order,
@@ -184,39 +188,69 @@ class _HazardCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_HazardCard> createState() => _HazardCardState();
+}
+
+class _HazardCardState extends State<_HazardCard> {
+  bool _hover = false;
+
+  @override
   Widget build(BuildContext context) {
-    final on = order >= 0;
-    final tint = disasterTint[hazard]!;
-    return GestureDetector(
-      onTap: enabled ? onTap : null,
-      child: Opacity(
-        opacity: on ? 1 : .45,
-        child: CustomPaint(
-          painter: PixelBoxPainter(
-            fill: on ? tint : DPColors.panel,
-            border: on ? DPColors.gold : DPColors.ink,
-            px: on ? 4 : 3,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Expanded(
-                  child: FittedBox(
-                    child: Icon(disasterIcons[hazard], color: DPColors.cream),
-                  ),
+    final on = widget.order >= 0;
+    final tint = disasterTint[widget.hazard]!;
+    final lift = on ? Space.shadow : (_hover && widget.enabled ? 2.0 : 0.0);
+    final card = CustomPaint(
+      painter: PixelFramePainter(
+        fill: on ? shade(tint, -.25) : DPColors.panel,
+        border: on ? DPColors.gold : DPColors.ink,
+        px: on ? 4 : 3,
+        shadowOffset: lift,
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(Space.x1 + 2, Space.x1 + 2, Space.x1 + 2 + lift, Space.x1 + 2 + lift),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FittedBox(
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: PixelIcon(disasterIcons[widget.hazard]!,
+                      size: 48, color: on ? DPColors.cream : hazardTint[widget.hazard]),
                 ),
-                const SizedBox(height: 6),
-                Text(hazard.en.toUpperCase(),
-                    style: AppFonts.pixel(size: 10, color: DPColors.cream)),
-                Text(hazard.th,
-                    style: AppFonts.thai(size: 15, weight: FontWeight.w600)),
-                if (on)
-                  Text(
-                      '${order + 1}. ${severity?.th ?? ''}',
-                      style: AppFonts.thai(size: 12, color: DPColors.gold)),
-              ],
+              ),
+            ),
+            const SizedBox(height: Space.half),
+            Text(widget.hazard.en.toUpperCase(), style: AppText.pixel(size: 10)),
+            Text(widget.hazard.th,
+                style: AppText.body(weight: FontWeight.w600).copyWith(height: 1.35)),
+            if (on)
+              Text('${widget.order + 1}. ${widget.severity?.th ?? ''}',
+                  style: AppText.small(color: DPColors.gold).copyWith(height: 1.35)),
+          ],
+        ),
+      ),
+    );
+    return Semantics(
+      button: widget.enabled,
+      selected: on,
+      label: widget.hazard.th,
+      child: MouseRegion(
+        cursor: widget.enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.enabled ? widget.onTap : null,
+          child: AnimatedOpacity(
+            opacity: on ? 1 : .6,
+            duration: Motion.fast,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: -lift),
+              duration: Motion.reduced ? Duration.zero : Motion.fast,
+              curve: Motion.enter,
+              builder: (context, dy, child) =>
+                  Transform.translate(offset: Offset(0, dy), child: child),
+              child: card,
             ),
           ),
         ),

@@ -8,6 +8,10 @@ import '../painters/house_painter.dart' show skinTrim, skinWallTint, materialCol
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
 import '../theme/text.dart';
+import '../../services/audio_manager.dart';
+import '../../services/feedback.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import 'build_screen.dart' show categoryIcons;
 import 'materials_screen.dart';
 
@@ -63,8 +67,10 @@ class ShopScreen extends ConsumerWidget {
         onInfo: () => showMaterialDetail(context, m, locked: !owned),
         onBuy: () {
           if (ctrl.buy(m.id, m.shopPrice)) {
+            AudioManager.instance..sfx(Sfx.coin)..sfx(Sfx.unlock);
             toast('ปลดล็อก ${m.nameTh} แล้ว!');
           } else {
+            UiFeedback.denied();
             toast('เหรียญไม่พอ ผ่านด่านให้ได้ดาวเพิ่มเพื่อรับเหรียญ');
           }
         },
@@ -77,7 +83,7 @@ class ShopScreen extends ConsumerWidget {
       return _ShopTile(
         swatch: skinWallTint(s.id) ?? const Color(0xFFB5643C),
         trim: skinTrim(s.id),
-        icon: Icons.home,
+        icon: PxIcon.home,
         title: 'สกิน ${s.nameTh}',
         subtitle: using ? 'กำลังใช้' : (owned ? 'แตะเพื่อใช้' : 'เปลี่ยนสีบ้าน'),
         price: s.price,
@@ -86,13 +92,16 @@ class ShopScreen extends ConsumerWidget {
         affordable: progress.coins >= s.price,
         onBuy: () {
           if (owned) {
+            AudioManager.instance.sfx(Sfx.placeWood);
             ctrl.setSkin(s.id);
             return;
           }
           if (ctrl.buy('skin_${s.id}', s.price)) {
+            AudioManager.instance..sfx(Sfx.coin)..sfx(Sfx.unlock);
             ctrl.setSkin(s.id);
             toast('ได้สกิน ${s.nameTh} แล้ว!');
           } else {
+            UiFeedback.denied();
             toast('เหรียญไม่พอ');
           }
         },
@@ -107,10 +116,10 @@ class ShopScreen extends ConsumerWidget {
             title: 'ร้านค้า',
             onBack: () => Navigator.of(context).maybePop(),
             trailing:
-                PixelBadge(text: '${progress.coins}', icon: Icons.monetization_on),
+                PixelBadge(text: '${progress.coins}', pxIcon: PxIcon.coin),
           ),
           Expanded(
-            child: ListView(padding: const EdgeInsets.all(10), children: [
+            child: ListView(padding: Space.all2, children: [
               Text('วัสดุ', style: AppFonts.pixel(size: 12, color: DPColors.gold)),
               const SizedBox(height: 6),
               for (final m in mats) matTile(m),
@@ -145,7 +154,7 @@ class _ShopTile extends StatelessWidget {
   });
   final Color swatch;
   final Color? trim;
-  final IconData icon;
+  final PxIcon icon;
   final String title;
   final String subtitle;
   final int price;
@@ -158,9 +167,9 @@ class _ShopTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: Space.x1),
       child: PixelPanel(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(Space.x1),
         child: Row(children: [
           GestureDetector(
             onTap: onInfo,
@@ -171,7 +180,7 @@ class _ShopTile extends StatelessWidget {
                 color: swatch,
                 border: Border.all(color: trim ?? DPColors.ink, width: 3),
               ),
-              child: Icon(icon, color: DPColors.ink.withValues(alpha: .55)),
+              child: Center(child: PixelIcon(icon, size: 24, color: DPColors.ink.withValues(alpha: .55))),
             ),
           ),
           const SizedBox(width: 10),
@@ -190,17 +199,16 @@ class _ShopTile extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           if (using)
-            const Icon(Icons.check_circle, color: DPColors.ok)
+            const Padding(padding: EdgeInsets.all(Space.x1), child: PixelIcon(PxIcon.check, size: 24, color: DPColors.ok, semanticLabel: 'กำลังใช้'))
           else if (owned && onInfo != null)
-            const Icon(Icons.check, color: DPColors.ok)
+            const Padding(padding: EdgeInsets.all(Space.x1), child: PixelIcon(PxIcon.check, size: 20, color: DPColors.ok, semanticLabel: 'มีแล้ว'))
           else
             PixelButton(
               label: owned ? 'ใช้' : '$price',
-              icon: owned ? null : Icons.monetization_on,
+              pxIcon: owned ? null : PxIcon.coin,
               compact: true,
-              color: owned
-                  ? DPColors.teal
-                  : (affordable ? DPColors.gold : const Color(0xFF7D6A4A)),
+              variant: owned || !affordable ? ButtonVariant.secondary : ButtonVariant.primary,
+              sound: null,
               onPressed: onBuy,
             ),
         ]),

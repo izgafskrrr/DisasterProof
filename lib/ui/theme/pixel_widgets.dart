@@ -1,122 +1,185 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/audio_manager.dart';
+import '../../services/feedback.dart';
+import '../painters/sprites.dart';
 import 'colors.dart';
+import 'pixel_icons.dart';
 import 'text.dart';
+import 'tokens.dart';
 
-/// ขอบพิกเซลหนา (มุมตัดเป็นขั้นบันได) ใช้ร่วมกันทุกวิดเจ็ต
-class PixelBoxPainter extends CustomPainter {
-  PixelBoxPainter({
+Color shade(Color c, double amount) {
+  final hsl = HSLColor.fromColor(c);
+  return hsl.withLightness((hsl.lightness + amount).clamp(0.0, 1.0)).toColor();
+}
+
+/// กรอบพิกเซลแบบ 9-slice: มุมขั้นบันได + ขอบหนา + ไฮไลต์/เงาใน + เงาแข็งเยื้อง 4px
+///
+/// ถ้ามี sprite `ui/frame_<name>` (PNG 24×24, มุม 8px) ใน manifest จะใช้ drawImageNine แทน
+class PixelFramePainter extends CustomPainter {
+  PixelFramePainter({
     required this.fill,
     this.border = DPColors.ink,
-    this.highlight,
-    this.shadow,
+    this.shadowOffset = Space.shadow,
+    this.bevel = true,
     this.px = 3,
+    this.sprite,
   });
 
   final Color fill;
   final Color border;
-  final Color? highlight;
-  final Color? shadow;
+
+  /// 0 = ไม่มีเงา
+  final double shadowOffset;
+  final bool bevel;
   final double px;
+  final String? sprite;
+
+  void _stepRect(Canvas c, Rect r, Paint p) {
+    c.drawRect(Rect.fromLTRB(r.left + px, r.top, r.right - px, r.bottom), p);
+    c.drawRect(Rect.fromLTRB(r.left, r.top + px, r.right, r.bottom - px), p);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()..isAntiAlias = false;
-    final w = size.width, h = size.height;
-    // ขอบนอก (เว้นมุม 1 พิกเซล = มุมมนแบบพิกเซล)
-    p.color = border;
-    canvas.drawRect(Rect.fromLTWH(px, 0, w - 2 * px, h), p);
-    canvas.drawRect(Rect.fromLTWH(0, px, w, h - 2 * px), p);
-    // พื้น
-    p.color = fill;
-    canvas.drawRect(Rect.fromLTWH(px, px, w - 2 * px, h - 2 * px), p);
-    // ไฮไลต์บน-ซ้าย
-    if (highlight != null) {
-      p.color = highlight!;
-      canvas.drawRect(Rect.fromLTWH(px, px, w - 2 * px, px), p);
-      canvas.drawRect(Rect.fromLTWH(px, px, px, h - 2 * px), p);
+    final s = shadowOffset;
+    final box = Rect.fromLTWH(0, 0, size.width - s, size.height - s);
+    if (s > 0) {
+      p.color = DPColors.ink;
+      _stepRect(canvas, box.shift(Offset(s, s)), p);
     }
-    // เงาล่าง-ขวา
-    if (shadow != null) {
-      p.color = shadow!;
-      canvas.drawRect(Rect.fromLTWH(px, h - 2 * px, w - 2 * px, px), p);
-      canvas.drawRect(Rect.fromLTWH(w - 2 * px, px, px, h - 2 * px), p);
+    final img = sprite == null ? null : SpriteRegistry.instance['ui/frame_$sprite'];
+    if (img != null) {
+      final cs = img.width / 3;
+      canvas.drawImageNine(
+        img,
+        Rect.fromLTWH(cs, cs, cs, cs),
+        box,
+        Paint()..filterQuality = ui.FilterQuality.none,
+      );
+      return;
+    }
+    p.color = border;
+    _stepRect(canvas, box, p);
+    p.color = fill;
+    final inner = box.deflate(px);
+    canvas.drawRect(inner, p);
+    if (bevel) {
+      p.color = shade(fill, .07);
+      canvas.drawRect(Rect.fromLTWH(inner.left, inner.top, inner.width, px), p);
+      canvas.drawRect(Rect.fromLTWH(inner.left, inner.top, px, inner.height), p);
+      p.color = shade(fill, -.07);
+      canvas.drawRect(Rect.fromLTWH(inner.left, inner.bottom - px, inner.width, px), p);
+      canvas.drawRect(Rect.fromLTWH(inner.right - px, inner.top, px, inner.height), p);
     }
   }
 
   @override
-  bool shouldRepaint(PixelBoxPainter old) =>
+  bool shouldRepaint(PixelFramePainter old) =>
       old.fill != fill ||
       old.border != border ||
-      old.highlight != highlight ||
-      old.shadow != shadow ||
-      old.px != px;
+      old.shadowOffset != shadowOffset ||
+      old.bevel != bevel ||
+      old.px != px ||
+      old.sprite != sprite;
 }
 
-Color _shade(Color c, double amount) {
-  final hsl = HSLColor.fromColor(c);
-  return hsl
-      .withLightness((hsl.lightness + amount).clamp(0.0, 1.0))
-      .toColor();
+/// เดิม: ใช้ในแท็บ/การ์ด/โหนดด่าน (ไม่มีเงาเยื้อง)
+class PixelBoxPainter extends PixelFramePainter {
+  PixelBoxPainter({required super.fill, super.border, super.px})
+      : super(shadowOffset: 0);
 }
 
-/// แผงพื้นหลังสไตล์พิกเซล
+enum PanelTone { normal, raised, sunken }
+
+/// แผงพื้นหลัง: ทุกแผงในเกมใช้ตัวนี้
 class PixelPanel extends StatelessWidget {
   const PixelPanel({
     super.key,
     required this.child,
-    this.color = DPColors.panel,
-    this.padding = const EdgeInsets.all(12),
+    this.tone = PanelTone.normal,
+    this.padding = Space.all2,
     this.borderColor = DPColors.ink,
+    this.shadow = true,
   });
 
   final Widget child;
-  final Color color;
+  final PanelTone tone;
   final EdgeInsetsGeometry padding;
   final Color borderColor;
+  final bool shadow;
+
+  Color get fill => switch (tone) {
+        PanelTone.normal => DPColors.panel,
+        PanelTone.raised => DPColors.panelHi,
+        PanelTone.sunken => DPColors.panelLo,
+      };
 
   @override
   Widget build(BuildContext context) {
+    final s = shadow ? Space.shadow : 0.0;
     return CustomPaint(
-      painter: PixelBoxPainter(
-        fill: color,
-        border: borderColor,
-        highlight: _shade(color, .06),
-        shadow: _shade(color, -.06),
+      painter: PixelFramePainter(
+          fill: fill, border: borderColor, shadowOffset: s, sprite: 'panel'),
+      child: Padding(
+        padding: EdgeInsets.only(right: s, bottom: s),
+        child: Padding(padding: padding, child: child),
       ),
-      child: Padding(padding: padding, child: child),
     );
   }
 }
 
-/// ปุ่มพิกเซล: กดแล้วยุบลง, ปิดใช้งาน = สีเทา + สั่นเมื่อแตะ
+/// ปุ่ม 3 แบบตามระบบ
+enum ButtonVariant {
+  /// ส้มทอง — การกระทำหลักของหน้า
+  primary,
+
+  /// กรมท่าขอบครีม — การกระทำรอง/แท็บ
+  secondary,
+
+  /// แดง — ลบ/รีเซ็ต
+  danger,
+}
+
+/// ปุ่มพิกเซล: ปกติ / hover / กด (ยุบลง 4px ทับเงา) / ปิดใช้งาน
+/// แตะได้อย่างน้อย 48×48, มีเสียง + haptic ทันทีที่กด
 class PixelButton extends StatefulWidget {
   const PixelButton({
     super.key,
     required this.label,
     this.onPressed,
-    this.color = DPColors.gold,
-    this.textColor = DPColors.ink,
+    this.variant = ButtonVariant.primary,
     this.icon,
+    this.pxIcon,
     this.enabled = true,
     this.onDisabledTap,
     this.compact = false,
     this.expand = false,
     this.pixelFont = false,
+    this.selected = false,
+    this.tooltip,
+    this.sound = Sfx.click,
   });
 
   final String label;
   final VoidCallback? onPressed;
-  final Color color;
-  final Color textColor;
+  final ButtonVariant variant;
   final IconData? icon;
+  final PxIcon? pxIcon;
   final bool enabled;
   final VoidCallback? onDisabledTap;
   final bool compact;
   final bool expand;
   final bool pixelFont;
+
+  /// แท็บ/ตัวเลือกที่ถูกเลือก (ขอบทอง)
+  final bool selected;
+  final String? tooltip;
+  final Sfx? sound;
 
   @override
   State<PixelButton> createState() => _PixelButtonState();
@@ -124,80 +187,114 @@ class PixelButton extends StatefulWidget {
 
 class _PixelButtonState extends State<PixelButton> {
   bool _down = false;
+  bool _hover = false;
   final _shake = ShakeController();
 
   bool get _enabled => widget.enabled && widget.onPressed != null;
 
+  (Color fill, Color text, Color border) get _colors {
+    if (!_enabled) return (DPColors.disabled, DPColors.disabledText, DPColors.ink);
+    final (f, t, b) = switch (widget.variant) {
+      ButtonVariant.primary => (DPColors.gold, DPColors.ink, DPColors.ink),
+      ButtonVariant.secondary => (
+          DPColors.navy,
+          DPColors.cream,
+          widget.selected ? DPColors.gold : DPColors.cream
+        ),
+      ButtonVariant.danger => (DPColors.dangerDeep, DPColors.cream, DPColors.ink),
+    };
+    return (_hover ? shade(f, .06) : f, t, b);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final fill = _enabled ? widget.color : const Color(0xFF5A6572);
-    final txt = _enabled ? widget.textColor : const Color(0xFFB8C1CA);
-    final drop = _down ? 0.0 : 4.0;
-    final minH = widget.compact ? 40.0 : 52.0;
+    final (fill, txt, border) = _colors;
+    final drop = _down ? Space.shadow : 0.0;
     final style = widget.pixelFont
-        ? AppFonts.pixel(size: widget.compact ? 10 : 13, color: txt)
+        ? AppText.pixel(size: widget.compact ? 11 : 14, color: txt)
         : AppFonts.thai(
-            size: widget.compact ? 14 : 17,
+            size: widget.compact ? 15 : 17,
             weight: FontWeight.w600,
             color: txt,
-            height: 1.1);
+            height: 1.25);
+    final iconSize = widget.compact ? 20.0 : 24.0;
+    final iconW = widget.pxIcon != null
+        ? PixelIcon(widget.pxIcon!, size: iconSize, color: txt)
+        : widget.icon != null
+            ? Icon(widget.icon, size: iconSize, color: txt)
+            : null;
     final content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (widget.icon != null) ...[
-          Icon(widget.icon, size: widget.compact ? 18 : 22, color: txt),
-          if (widget.label.isNotEmpty) const SizedBox(width: 8),
+        if (iconW != null) ...[
+          iconW,
+          if (widget.label.isNotEmpty) const SizedBox(width: Space.x1),
         ],
         if (widget.label.isNotEmpty)
           Flexible(
-            child: Text(widget.label,
-                style: style,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis),
+            // คำเดียว (ไม่มีช่องว่าง) ห้ามหักกลางคำ — ย่อให้พอดีแทน
+            child: widget.label.contains(' ')
+                ? Text(widget.label,
+                    style: style, textAlign: TextAlign.center, softWrap: true, maxLines: 2)
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(widget.label,
+                        style: style, textAlign: TextAlign.center, maxLines: 1)),
           ),
       ],
     );
-    return Shake(
-      controller: _shake,
-      child: Semantics(
-        button: true,
-        enabled: _enabled,
-        label: widget.label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: _enabled ? (_) => setState(() => _down = true) : null,
-          onTapCancel: () => setState(() => _down = false),
-          onTapUp: (_) => setState(() => _down = false),
-          onTap: () {
-            if (_enabled) {
-              widget.onPressed!();
-            } else {
-              _shake.shake();
-              widget.onDisabledTap?.call();
-            }
-          },
-          child: Padding(
-            padding: EdgeInsets.only(top: 4 - drop),
-            child: CustomPaint(
-              painter: _ButtonShadowPainter(drop),
-              child: Padding(
-                padding: EdgeInsets.only(bottom: drop),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: minH, minWidth: minH),
-                  child: CustomPaint(
-                    painter: PixelBoxPainter(
-                      fill: fill,
-                      highlight: _shade(fill, .12),
-                      shadow: _shade(fill, -.12),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: widget.compact ? 10 : 16, vertical: 8),
-                      child: Center(widthFactor: 1, child: content),
-                    ),
-                  ),
+
+    Widget button = MouseRegion(
+      cursor: _enabled ? SystemMouseCursors.click : SystemMouseCursors.forbidden,
+      onEnter: (_) {
+        if (!_enabled) return;
+        setState(() => _hover = true);
+        AudioManager.instance.sfx(Sfx.hover);
+      },
+      onExit: (_) => setState(() {
+        _hover = false;
+        _down = false;
+      }),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (!_enabled) return;
+          setState(() => _down = true);
+          // ผลตอบกลับภายใน 100ms: เสียง+haptic ตอนนิ้วแตะ ไม่ต้องรอปล่อย
+          if (widget.sound != null) UiFeedback.tap(widget.sound!);
+        },
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) => setState(() => _down = false),
+        onTap: () {
+          if (_enabled) {
+            widget.onPressed!();
+          } else {
+            _shake.shake();
+            UiFeedback.denied();
+            widget.onDisabledTap?.call();
+          }
+        },
+        child: Transform.translate(
+          offset: Offset(drop, drop),
+          child: CustomPaint(
+            painter: PixelFramePainter(
+              fill: fill,
+              border: border,
+              shadowOffset: Space.shadow - drop,
+              px: 3,
+            ),
+            child: Padding(
+              padding: EdgeInsets.only(
+                  right: Space.shadow - drop, bottom: Space.shadow - drop),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                    minHeight: Space.tap, minWidth: Space.tap),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: widget.compact ? Space.x1 + 2 : Space.x2,
+                      vertical: Space.half + 2),
+                  child: Center(widthFactor: 1, heightFactor: 1, child: content),
                 ),
               ),
             ),
@@ -205,35 +302,31 @@ class _PixelButtonState extends State<PixelButton> {
         ),
       ),
     );
+    if (widget.tooltip != null) {
+      button = Tooltip(message: widget.tooltip!, child: button);
+    }
+    return Shake(
+      controller: _shake,
+      child: Semantics(
+        button: true,
+        enabled: _enabled,
+        selected: widget.selected,
+        label: widget.label.isEmpty ? widget.tooltip : widget.label,
+        child: button,
+      ),
+    );
   }
 }
 
-class _ButtonShadowPainter extends CustomPainter {
-  _ButtonShadowPainter(this.drop);
-  final double drop;
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (drop <= 0) return;
-    final p = Paint()
-      ..color = DPColors.ink
-      ..isAntiAlias = false;
-    canvas.drawRect(
-        Rect.fromLTWH(3, size.height - drop - 3, size.width - 6, drop + 3), p);
-  }
-
-  @override
-  bool shouldRepaint(_ButtonShadowPainter old) => old.drop != drop;
-}
-
-/// แถบ HP พิกเซลแบบแบ่งช่อง สีเขียว→เหลือง→แดงตามค่า
-class PixelBar extends StatelessWidget {
+/// แถบ HP พิกเซลแบ่งช่อง + แถบหน่วงสีขาวตามหลังเวลาค่าลด
+class PixelBar extends StatefulWidget {
   const PixelBar({
     super.key,
     required this.value,
     this.height = 18,
     this.segments = 20,
     this.color,
-    this.label,
+    this.trail = false,
   });
 
   /// 0..1
@@ -241,7 +334,9 @@ class PixelBar extends StatelessWidget {
   final double height;
   final int segments;
   final Color? color;
-  final String? label;
+
+  /// แสดงแถบสีขาวที่ค่อย ๆ ลดตามค่าจริง
+  final bool trail;
 
   static Color hpColor(double v) {
     if (v > .6) return DPColors.ok;
@@ -250,29 +345,64 @@ class PixelBar extends StatelessWidget {
   }
 
   @override
+  State<PixelBar> createState() => _PixelBarState();
+}
+
+class _PixelBarState extends State<PixelBar> with SingleTickerProviderStateMixin {
+  late double _trail = widget.value;
+  late final AnimationController _a = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 700))
+    ..addListener(() => setState(() {
+          final k = Curves.easeIn.transform(((_a.value - .35) / .65).clamp(0.0, 1.0));
+          _trail = _from + (_to - _from) * k;
+        }));
+  double _from = 0, _to = 0;
+
+  @override
+  void didUpdateWidget(PixelBar old) {
+    super.didUpdateWidget(old);
+    if (!widget.trail) {
+      _trail = widget.value;
+      return;
+    }
+    if (widget.value < _trail - .002) {
+      // ค้างไว้แป๊บหนึ่งแล้วค่อยลดตาม (ช่วงแรก 35% ของเวลาเป็นช่วงค้าง)
+      if (!_a.isAnimating) {
+        _from = _trail;
+        _to = widget.value;
+        _a.forward(from: 0);
+      } else {
+        _to = widget.value;
+      }
+    } else if (widget.value > _trail) {
+      _trail = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final bar = SizedBox(
-      height: height,
+    final v = widget.value.clamp(0.0, 1.0);
+    return SizedBox(
+      height: widget.height,
       child: CustomPaint(
-        painter: _BarPainter(
-            value.clamp(0.0, 1.0), segments, color ?? hpColor(value)),
+        painter: _BarPainter(v, _trail.clamp(v, 1.0), widget.segments,
+            widget.color ?? PixelBar.hpColor(v)),
         size: Size.infinite,
       ),
     );
-    if (label == null) return bar;
-    return Row(children: [
-      SizedBox(
-          width: 86,
-          child: Text(label!,
-              style: AppFonts.thai(size: 13), overflow: TextOverflow.ellipsis)),
-      Expanded(child: bar),
-    ]);
   }
 }
 
 class _BarPainter extends CustomPainter {
-  _BarPainter(this.value, this.segments, this.color);
+  _BarPainter(this.value, this.trail, this.segments, this.color);
   final double value;
+  final double trail;
   final int segments;
   final Color color;
 
@@ -286,58 +416,86 @@ class _BarPainter extends CustomPainter {
     final inner = size.width - 4;
     final segW = inner / segments;
     final filled = (value * segments).ceil();
-    for (var i = 0; i < segments; i++) {
-      if (i >= filled) break;
-      final x = 2 + i * segW;
-      p.color = color;
-      canvas.drawRect(
-          Rect.fromLTWH(x.floorToDouble(), 2,
-              math.max(1, segW.floorToDouble() - 1), size.height - 4),
-          p);
-      p.color = _shade(color, .15);
-      canvas.drawRect(
-          Rect.fromLTWH(x.floorToDouble(), 2,
-              math.max(1, segW.floorToDouble() - 1), 2),
-          p);
+    final trailed = (trail * segments).ceil();
+    for (var i = 0; i < trailed; i++) {
+      final x = (2 + i * segW).floorToDouble();
+      final w = math.max(1.0, segW.floorToDouble() - 1);
+      final c = i < filled ? color : DPColors.cream;
+      p.color = c;
+      canvas.drawRect(Rect.fromLTWH(x, 2, w, size.height - 4), p);
+      if (i < filled) {
+        p.color = shade(c, .15);
+        canvas.drawRect(Rect.fromLTWH(x, 2, w, 2), p);
+      }
     }
   }
 
   @override
   bool shouldRepaint(_BarPainter old) =>
-      old.value != value || old.color != color || old.segments != segments;
+      old.value != value || old.trail != trail || old.color != color || old.segments != segments;
 }
 
-/// ป้ายเล็ก (เหรียญ, ดาว, ราคา)
+/// ป้ายเล็ก (เหรียญ ดาว ราคา)
 class PixelBadge extends StatelessWidget {
   const PixelBadge({
     super.key,
     required this.text,
     this.icon,
-    this.color = DPColors.panelHi,
+    this.pxIcon,
     this.textColor = DPColors.cream,
     this.iconColor = DPColors.gold,
   });
 
   final String text;
   final IconData? icon;
-  final Color color;
+  final PxIcon? pxIcon;
   final Color textColor;
   final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      painter: PixelBoxPainter(fill: color, px: 2),
+      painter: PixelFramePainter(fill: DPColors.panelHi, px: 2, shadowOffset: 2, bevel: false),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.fromLTRB(Space.x1, Space.half, Space.x1 + 2, Space.half + 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[
-            Icon(icon, size: 16, color: iconColor),
-            const SizedBox(width: 5),
+          if (pxIcon != null) ...[
+            PixelIcon(pxIcon!, size: 18, color: iconColor),
+            const SizedBox(width: Space.half + 2),
+          ] else if (icon != null) ...[
+            Icon(icon, size: 18, color: iconColor),
+            const SizedBox(width: Space.half + 2),
           ],
-          Text(text, style: AppFonts.mono(size: 14, color: textColor)),
+          Flexible(
+            child: Text(text,
+                style: AppFonts.thai(
+                    size: 14, weight: FontWeight.w600, color: textColor, height: 1.3)),
+          ),
         ]),
       ),
+    );
+  }
+}
+
+/// ตัวเลขที่นับขึ้น/ลงไปหาค่าใหม่ (งบ คะแนน เหรียญ)
+class CountText extends StatelessWidget {
+  const CountText(this.value,
+      {super.key, required this.style, this.duration = Motion.slow, this.format});
+  final int value;
+  final TextStyle style;
+  final Duration duration;
+  final String Function(int)? format;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: value.toDouble()),
+      duration: Motion.reduced ? Duration.zero : duration,
+      curve: Motion.move,
+      builder: (context, v, _) {
+        final n = v.round();
+        return Text(format?.call(n) ?? '$n', style: style);
+      },
     );
   }
 }
@@ -391,9 +549,10 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
       animation: _a,
       builder: (context, child) {
         final t = _a.value;
+        final amp = Motion.reduced ? 2.0 : 6.0;
         final dx = t == 0 || t == 1
             ? 0.0
-            : (math.sin(t * math.pi * 6) * 6 * (1 - t)).roundToDouble();
+            : (math.sin(t * math.pi * 6) * amp * (1 - t)).roundToDouble();
         return Transform.translate(offset: Offset(dx, 0), child: child);
       },
       child: widget.child,
@@ -401,7 +560,7 @@ class _ShakeState extends State<Shake> with SingleTickerProviderStateMixin {
   }
 }
 
-/// หัวข้อหน้าจอแบบพิกเซล + ปุ่มย้อนกลับ
+/// หัวข้อหน้าจอ + ปุ่มย้อนกลับ (ทุกหน้าย่อยใช้ตัวนี้)
 class PixelHeader extends StatelessWidget {
   const PixelHeader({super.key, required this.title, this.trailing, this.onBack});
   final String title;
@@ -411,24 +570,25 @@ class PixelHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(Space.x2, Space.x1, Space.x2, Space.x1),
       child: Row(children: [
         PixelButton(
           label: '',
-          icon: Icons.arrow_back,
+          pxIcon: PxIcon.back,
+          tooltip: 'ย้อนกลับ',
           compact: true,
-          color: DPColors.panelHi,
-          textColor: DPColors.cream,
+          variant: ButtonVariant.secondary,
+          sound: Sfx.back,
           onPressed: onBack ?? () => Navigator.of(context).maybePop(),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: Space.x2),
         Expanded(
           child: Text(title,
-              style: AppFonts.thai(
-                  size: 22, weight: FontWeight.w700, color: DPColors.gold),
+              style: AppText.title(color: DPColors.gold),
+              maxLines: 1,
               overflow: TextOverflow.ellipsis),
         ),
-        ?trailing,
+        if (trailing != null) ...[const SizedBox(width: Space.x1), trailing!],
       ]),
     );
   }

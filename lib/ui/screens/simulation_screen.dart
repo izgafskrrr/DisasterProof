@@ -7,16 +7,19 @@ import 'package:material_ui/material_ui.dart' hide Simulation;
 import '../../core/engine/simulation.dart';
 import '../../core/iso/iso_math.dart';
 import '../../core/models/part_slot.dart';
-import '../../services/sound_service.dart';
+import '../../services/audio_manager.dart';
+import '../../services/feedback.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/fx_painter.dart';
 import '../painters/house_painter.dart';
 import '../painters/iso_draw.dart';
 import '../painters/scene_painter.dart';
+import '../widgets/pixel_route.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
-import '../theme/text.dart';
+import '../theme/pixel_icons.dart';
+import '../theme/tokens.dart';
 import '../widgets/iso_scene_view.dart';
 import 'disaster_select_screen.dart';
 import 'result_screen.dart';
@@ -41,6 +44,9 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
   String? _banner;
   double _bannerT = 0;
 
+  /// ชิ้นส่วนที่เพิ่งโดน (1 → 0) ใช้กะพริบแดง
+  final Map<PartSlot, double> _hurt = {};
+
   List<SimFrame> get frames => widget.run.result.frames;
 
   @override
@@ -49,8 +55,15 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
     _applyHazard(frames.first);
     _banner = frames.first.hazard.th;
     _bannerT = 1.6;
-    SoundService.instance.play(Music.disaster);
-    if (frames.first.hazard == Hazard.flood) SoundService.instance.sfx(Sfx.water);
+    AudioManager.instance
+      ..music(Music.disaster)
+      ..ambient(Sfx.ambientFor(frames.first.hazard));
+  }
+
+  @override
+  void dispose() {
+    AudioManager.instance.ambient(const {});
+    super.dispose();
   }
 
   void _applyHazard(SimFrame f) {
@@ -83,6 +96,7 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
       wind: b.hazard == Hazard.storm ? b.intensity : 0,
       wet: wet,
       burning: burning,
+      hurt: Map.of(_hurt),
     );
   }
 
@@ -100,6 +114,14 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
       _onFrame(frames[_frame]);
     }
     _fx.update(dt * _speed);
+    for (final p in _hurt.keys.toList()) {
+      final v = _hurt[p]! - dt * 1.4;
+      if (v <= 0) {
+        _hurt.remove(p);
+      } else {
+        _hurt[p] = v;
+      }
+    }
     if (_bannerT > 0) _bannerT -= dt;
     if (_simT >= Simulation.duration && !_finished) {
       _finished = true;
@@ -119,33 +141,40 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
           _applyHazard(f);
           _banner = f.hazard.th;
           _bannerT = 1.6;
-          if (f.hazard == Hazard.flood) SoundService.instance.sfx(Sfx.water);
+          AudioManager.instance
+            ..ambient(Sfx.ambientFor(f.hazard))
+            ..sfx(Sfx.forHazard(f.hazard));
         case SimEventType.lightning:
           _fx.lightning(partAnchor(draw, hv, PartSlot.roof));
-          SoundService.instance.sfx(Sfx.thunder);
+          AudioManager.instance.sfx(Sfx.thunder);
         case SimEventType.lightningBlocked:
           _fx.lightning(partAnchor(draw, hv, PartSlot.roof) + const Offset(0, -24));
-          SoundService.instance.sfx(Sfx.thunder);
+          AudioManager.instance.sfx(Sfx.thunder);
         case SimEventType.roofTorn:
           final roof = hv.mats[PartSlot.roof];
           _fx.debris(partAnchor(draw, hv, PartSlot.roof),
               roof == null ? DPColors.muted : materialColor(roof.id), n: 18);
-          SoundService.instance.sfx(Sfx.breakPart);
+          AudioManager.instance.sfx(Sfx.woodBreak);
+          _fx.bump(.5);
         case SimEventType.windowBroken:
           _fx.debris(partAnchor(draw, hv, PartSlot.window), DPColors.foam, n: 8);
-          SoundService.instance.sfx(Sfx.breakPart);
+          AudioManager.instance.sfx(Sfx.glassBreak);
+          _fx.bump(.25);
         case SimEventType.wallCrack:
         case SimEventType.destroyed:
           final p = e.part ?? PartSlot.wall;
           final m = hv.mats[p];
           _fx.debris(partAnchor(draw, hv, p),
               m == null ? DPColors.muted : materialColor(m.id), n: 6);
+          AudioManager.instance.sfx(Sfx.woodBreak, volume: e.type == SimEventType.destroyed ? 1 : .5);
+          _hurt[p] = 1;
         case SimEventType.collapse:
           final w = hv.mats[PartSlot.wall];
           _fx.debris(partAnchor(draw, hv, PartSlot.wall),
               w == null ? DPColors.muted : materialColor(w.id), n: 30);
           _banner = 'บ้านพัง!';
-          SoundService.instance.sfx(Sfx.breakPart);
+          UiFeedback.heavy(Sfx.collapse);
+          _fx.bump(1);
           _bannerT = 2;
         default:
           break;
@@ -156,6 +185,8 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
       ..sort((a, b) => b.value.compareTo(a.value));
     for (final h in hits.take(2)) {
       _fx.damageNumber(partAnchor(draw, hv, h.key), h.value.round());
+      _hurt[h.key] = 1;
+      if (h.value >= 6) _fx.bump(math.min(.4, h.value / 40));
     }
   }
 
@@ -163,8 +194,8 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
     if (!mounted) return;
     if (_left) return;
     _left = true;
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-        builder: (_) => ResultScreen(run: widget.run)));
+    AudioManager.instance.ambient(const {});
+    replacePixel<void>(context, ResultScreen(run: widget.run));
   }
 
   void _skip() {
@@ -203,81 +234,96 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
           : null,
       wind: b.hazard == Hazard.storm ? _fx.intensity : 0,
     );
+    final bannerK = (_bannerT / 1.6).clamp(0.0, 1.0);
     return Scaffold(
       backgroundColor: DPColors.bg,
       body: Stack(children: [
         Positioned.fill(
-          child: IsoSceneView(
-            model: model,
-            fx: _fx,
-            interactive: false,
-            onTick: _onTick,
+          child: RepaintBoundary(
+            child: IsoSceneView(
+              model: model,
+              fx: _fx,
+              interactive: false,
+              onTick: _onTick,
+            ),
           ),
         ),
         SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(10),
+            padding: Space.all2,
             child: Column(children: [
-              PixelPanel(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Column(children: [
-                  Row(children: [
-                    Icon(disasterIcons[b.hazard], color: DPColors.gold, size: 20),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text('${b.hazard.th} · ${b.severity.th}',
-                          style: AppFonts.thai(size: 15, weight: FontWeight.w600)),
-                    ),
-                    const Icon(Icons.timer, size: 16, color: DPColors.muted),
-                    const SizedBox(width: 4),
-                    Text('${_simT.toStringAsFixed(1)} / 30 วิ',
-                        style: AppFonts.mono(size: 13)),
-                  ]),
-                  const SizedBox(height: 6),
-                  Row(children: [
-                    Text('House Integrity',
-                        style: AppFonts.pixel(size: 8, color: DPColors.cream)),
-                    const SizedBox(width: 8),
-                    Expanded(child: PixelBar(value: integrity / 100, height: 16)),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      width: 34,
-                      child: Text('${integrity.round()}',
-                          textAlign: TextAlign.right,
-                          style: AppFonts.mono(
-                              size: 15, color: PixelBar.hpColor(integrity / 100))),
-                    ),
-                  ]),
-                ]),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: PixelPanel(
+                    padding: const EdgeInsets.fromLTRB(Space.x2, Space.x1, Space.x2, Space.x1 + 2),
+                    child: Column(children: [
+                      Row(children: [
+                        PixelIcon(disasterIcons[b.hazard]!,
+                            size: 22, color: hazardTint[b.hazard], semanticLabel: b.hazard.th),
+                        const SizedBox(width: Space.x1),
+                        Expanded(
+                          child: Text('${b.hazard.th} · ${b.severity.th}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.body(weight: FontWeight.w600).copyWith(height: 1.35)),
+                        ),
+                        Text('${_simT.toStringAsFixed(1)} / 30 วิ', style: AppText.number(size: 14)),
+                      ]),
+                      const SizedBox(height: Space.x1),
+                      Row(children: [
+                        Text('HP', style: AppText.pixel(size: 10)),
+                        const SizedBox(width: Space.x1),
+                        Expanded(
+                          child: PixelBar(value: integrity / 100, height: 16, trail: true),
+                        ),
+                        const SizedBox(width: Space.x1),
+                        SizedBox(
+                          width: 36,
+                          child: Text('${integrity.round()}',
+                              textAlign: TextAlign.right,
+                              style: AppText.number(
+                                  size: 16, color: PixelBar.hpColor(integrity / 100))),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                ),
               ),
               const Spacer(),
               if (_banner != null && _bannerT > 0)
                 Opacity(
-                  opacity: _bannerT.clamp(0.0, 1.0),
-                  child: PixelPanel(
-                    color: DPColors.panelHi,
-                    child: Text(_banner!,
-                        style: AppFonts.thai(
-                            size: 24, weight: FontWeight.w700, color: DPColors.gold)),
+                  opacity: bannerK.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    // เด้งเข้าตอนเริ่ม (easeOutBack) แล้วจางออก
+                    scale: Motion.reduced
+                        ? 1
+                        : .6 + .4 * Motion.enter.transform(((1 - bannerK) * 5).clamp(0.0, 1.0)),
+                    child: PixelPanel(
+                      tone: PanelTone.raised,
+                      borderColor: DPColors.gold,
+                      child: Text(_banner!,
+                          style: AppText.display(color: DPColors.gold).copyWith(height: 1.35)),
+                    ),
                   ),
                 ),
               const Spacer(),
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 PixelButton(
                   label: '2×',
+                  tooltip: 'เร่งความเร็ว',
                   pixelFont: true,
                   compact: true,
-                  color: _speed > 1 ? DPColors.gold : DPColors.panelHi,
-                  textColor: _speed > 1 ? DPColors.ink : DPColors.cream,
+                  variant: ButtonVariant.secondary,
+                  selected: _speed > 1,
                   onPressed: () => setState(() => _speed = _speed > 1 ? 1 : 2),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: Space.x1),
                 PixelButton(
                   label: 'ข้าม',
-                  icon: Icons.skip_next,
+                  pxIcon: PxIcon.play,
                   compact: true,
-                  color: DPColors.panelHi,
-                  textColor: DPColors.cream,
+                  variant: ButtonVariant.secondary,
                   onPressed: _finished ? null : _skip,
                 ),
               ]),

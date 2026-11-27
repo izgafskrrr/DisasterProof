@@ -199,6 +199,7 @@ class ScenePainter extends CustomPainter {
 
     fx?.paintWorld(canvas, draw, model);
     canvas.restore();
+    island.paintClouds(canvas, size, t, wind: model.wind);
     fx?.paintScreen(canvas, size);
   }
 

@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../state/game_controller.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
+import '../../services/audio_manager.dart';
 import '../theme/text.dart';
+import '../theme/tokens.dart';
 import 'characters.dart';
 import 'tutorial_steps.dart';
 import 'tutorial_target.dart';
@@ -36,6 +38,7 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
   @override
   void initState() {
     super.initState();
+    AudioManager.instance.sfx(Sfx.panelOpen);
     WidgetsBinding.instance.addPostFrameCallback((_) => _startLine());
   }
 
@@ -59,6 +62,8 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
     _timer = Timer.periodic(const Duration(milliseconds: 28), (t) {
       if (!mounted) return t.cancel();
       setState(() => _shown = (_shown + 1).clamp(0, len));
+      // เสียงพิมพ์ทุก 3 ตัว (ไม่ถี่เกินจนรำคาญ)
+      if (_shown % 3 == 1) AudioManager.instance.sfx(Sfx.type);
       if (_shown >= len) {
         t.cancel();
         _checkWait();
@@ -99,7 +104,10 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
       _checkWait();
       return;
     }
-    if (!_line.waits) _next();
+    if (!_line.waits) {
+      AudioManager.instance.sfx(Sfx.click);
+      _next();
+    }
   }
 
   @override
@@ -120,11 +128,15 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
     final box = GestureDetector(
       onTap: _tap,
       child: PixelPanel(
-        color: DPColors.panel,
+        tone: PanelTone.raised,
         borderColor: DPColors.ink,
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.all(Space.x1 + 2),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Portrait(speaker: line.speaker, mood: line.mood, size: wide ? 72 : 56),
+          Portrait(
+              speaker: line.speaker,
+              mood: line.mood,
+              size: wide ? 72 : 56,
+              talking: _typing),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -140,15 +152,25 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
                               ? DPColors.gold
                               : DPColors.teal)),
                   const Spacer(),
-                  GestureDetector(
-                    onTap: _finish,
-                    child: Text('ข้าม ▸▸',
-                        style: AppFonts.thai(size: 12, color: DPColors.muted)),
+                  Semantics(
+                    button: true,
+                    label: 'ข้ามบทพูด',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        AudioManager.instance.sfx(Sfx.back);
+                        _finish();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: Space.x1, vertical: Space.x1),
+                        child: Text('ข้าม ▸▸', style: AppText.small()),
+                      ),
+                    ),
                   ),
                 ]),
                 const SizedBox(height: 4),
                 Text(text,
-                    style: AppFonts.thai(size: wide ? 16 : 14, height: 1.35)),
+                    style: AppFonts.thai(size: wide ? 16 : 15, height: 1.45)),
                 const SizedBox(height: 4),
                 Align(
                   alignment: Alignment.centerRight,
@@ -158,8 +180,7 @@ class _DialogueOverlayState extends ConsumerState<DialogueOverlay> {
                       : _typing
                           ? const SizedBox(height: 16)
                           : Text('แตะเพื่อไปต่อ ▼',
-                              style: AppFonts.thai(
-                                  size: 12, color: DPColors.muted)),
+                              style: AppText.small()),
                 ),
               ],
             ),

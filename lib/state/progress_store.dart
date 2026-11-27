@@ -52,6 +52,10 @@ class Progress {
     this.saved = const [],
     this.sound = true,
     this.seenStory = const {},
+    this.musicVolume = .6,
+    this.sfxVolume = .8,
+    this.reduceMotion = false,
+    this.language = 'th',
   });
 
   /// ดาวสูงสุดต่อด่าน
@@ -72,6 +76,12 @@ class Progress {
 
   /// ด่านเนื้อเรื่องที่ดูบทสอนแล้ว
   final Set<String> seenStory;
+
+  /// ตั้งค่า (ไม่มีผลต่อตรรกะเกม)
+  final double musicVolume;
+  final double sfxVolume;
+  final bool reduceMotion;
+  final String language;
 
   static const maxSaved = 10;
 
@@ -114,6 +124,10 @@ class Progress {
     List<SavedDesign>? saved,
     bool? sound,
     Set<String>? seenStory,
+    double? musicVolume,
+    double? sfxVolume,
+    bool? reduceMotion,
+    String? language,
   }) =>
       Progress(
         stars: stars ?? this.stars,
@@ -125,6 +139,10 @@ class Progress {
         saved: saved ?? this.saved,
         sound: sound ?? this.sound,
         seenStory: seenStory ?? this.seenStory,
+        musicVolume: musicVolume ?? this.musicVolume,
+        sfxVolume: sfxVolume ?? this.sfxVolume,
+        reduceMotion: reduceMotion ?? this.reduceMotion,
+        language: language ?? this.language,
       );
 
   Map<String, dynamic> toJson() => {
@@ -138,6 +156,10 @@ class Progress {
         'saved': saved.map((s) => s.toJson()).toList(),
         'sound': sound,
         'seenStory': seenStory.toList(),
+        'musicVolume': musicVolume,
+        'sfxVolume': sfxVolume,
+        'reduceMotion': reduceMotion,
+        'language': language,
       };
 
   factory Progress.fromJson(Map<String, dynamic> j) {
@@ -155,6 +177,10 @@ class Progress {
           .toList(),
       sound: j['sound'] as bool? ?? true,
       seenStory: {...(j['seenStory'] as List? ?? []).cast<String>()},
+      musicVolume: (j['musicVolume'] as num? ?? .6).toDouble(),
+      sfxVolume: (j['sfxVolume'] as num? ?? .8).toDouble(),
+      reduceMotion: j['reduceMotion'] as bool? ?? false,
+      language: j['language'] as String? ?? 'th',
     );
   }
 }
@@ -239,6 +265,20 @@ class ProgressController extends Notifier<Progress> {
   void setSkin(String skin) => _set(state.copyWith(skin: skin));
 
   void toggleSound() => _set(state.copyWith(sound: !state.sound));
+
+  void setMusicVolume(double v) => _set(state.copyWith(musicVolume: v.clamp(0.0, 1.0)));
+  void setSfxVolume(double v) => _set(state.copyWith(sfxVolume: v.clamp(0.0, 1.0)));
+  void setReduceMotion(bool v) => _set(state.copyWith(reduceMotion: v));
+  void setLanguage(String v) => _set(state.copyWith(language: v));
+
+  /// ล้างความคืบหน้าเกม แต่เก็บค่าตั้งค่าไว้
+  void resetProgress() => _set(Progress(
+        sound: state.sound,
+        musicVolume: state.musicVolume,
+        sfxVolume: state.sfxVolume,
+        reduceMotion: state.reduceMotion,
+        language: state.language,
+      ));
 
   void markStorySeen(String levelId) =>
       _set(state.copyWith(seenStory: {...state.seenStory, levelId}));
