@@ -18,6 +18,7 @@ import '../theme/pixel_widgets.dart';
 import '../theme/text.dart';
 import '../widgets/iso_scene_view.dart';
 import 'disaster_select_screen.dart';
+import 'result_screen.dart';
 
 /// หน้าจำลองภัย (GDD 3.4, 4, 5): เล่น SimFrame ที่คำนวณไว้แล้วด้วย Ticker 60fps
 class SimulationScreen extends ConsumerStatefulWidget {
@@ -35,6 +36,7 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
   double _speed = 1;
   int _frame = 0;
   bool _finished = false;
+  bool _left = false;
   String? _banner;
   double _bannerT = 0;
 
@@ -150,10 +152,10 @@ class _SimulationScreenState extends ConsumerState<SimulationScreen> {
 
   void _goResult() {
     if (!mounted) return;
-    final s = widget.run.score;
-    ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('คะแนน ${s.total}/100 ★${s.stars}')));
-    Navigator.of(context).pop();
+    if (_left) return;
+    _left = true;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => ResultScreen(run: widget.run)));
   }
 
   void _skip() {

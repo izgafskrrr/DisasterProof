@@ -6,7 +6,7 @@
 | 1 | ข้อมูล JSON + models + เอนจินจำลอง + คะแนน + คำแนะนำ + เทสต์ | ✅ เสร็จ |
 | 2 | Build Mode | ✅ เสร็จ |
 | 3 | Disaster Select + Simulation | ✅ เสร็จ |
-| 4 | Test Result | ⏳ |
+| 4 | Test Result | ✅ |
 | 5 | Level Select, เนื้อเรื่อง, Materials, My House, Shop, บันทึก, Start ฉบับจริง | ⏳ |
 | 6 | เสียง, ไอคอน/splash, GitHub Pages, README | ⏳ |
 
@@ -31,4 +31,8 @@
 - `disaster_select_screen.dart` การ์ด 4 ภัย + ความแรง + START
 - `simulation_screen.dart` HUD House Integrity (เขียว→เหลือง→แดง), ตัวจับเวลา, ปุ่ม 2× และข้าม, แบนเนอร์ภัย/บ้านพัง
 - `fx_painter.dart` แอนิเมชันพิกเซลครบ 4 ภัย, เศษบ้านปลิว, ตัวเลขความเสียหาย
-- ตรวจบน Chrome: Build → TEST → เลือกภัย → START → จำลอง 30 วิ
+- ตรวจบน Chrome: Build → TEST → เลือกภัย → START → จำลอง 30 วิ## ช่วง 4
+- `result_screen.dart` คะแนนนับขึ้น ดาวเด้งทีละดวง แถบคะแนนย่อย 3 ด้าน (โครงสร้าง/รับมือภัย/งบ)
+- คำแนะนำจากช่างต้น 2–3 ข้อ แตะแล้วส่วนนั้นบนบ้านกะพริบ 3 วิ + การ์ดความรู้
+- ปุ่ม แก้แบบ / ทดสอบซ้ำ / ด่านถัดไป (ต้อง ≥ 1 ดาว), แสดง "ก่อนหน้า → ครั้งนี้" เมื่อเล่นซ้ำ
+- บันทึกดาว/คะแนนสูงสุด/เหรียญลง shared_preferences, `test/result_screen_test.dart`
