@@ -4,7 +4,7 @@
 |---|---|---|
 | 0 | ตั้งโปรเจกต์ + ธีม + วิดเจ็ตพิกเซล + หน้า Start ชั่วคราว | ✅ เสร็จ |
 | 1 | ข้อมูล JSON + models + เอนจินจำลอง + คะแนน + คำแนะนำ + เทสต์ | ✅ เสร็จ |
-| 2 | Build Mode | ⏳ |
+| 2 | Build Mode | ✅ เสร็จ |
 | 3 | Disaster Select + Simulation | ⏳ |
 | 4 | Test Result | ⏳ |
 | 5 | Level Select, เนื้อเรื่อง, Materials, My House, Shop, บันทึก, Start ฉบับจริง | ⏳ |
@@ -22,3 +22,8 @@
 - `lib/core/models`: BuildMaterial, PartSlot/Hazard/Severity, House/Design/PlacedElement, DisasterDef, Level, GameData
 - `lib/core/engine`: simulation.dart (61 SimFrame), damage_rules.dart, scoring.dart, advisor.dart
 - `test/engine_test.dart` 19 เทสต์ รวม 4 ข้อบังคับ, `tool/calibrate.dart` ตารางบาลานซ์
+## ช่วง 2
+- `lib/core/iso/iso_math.dart` แปลงกริด ↔ จอ (ไทล์ 64×32, สูง 16/ชั้น) หมุน 4 ทิศ + hit test
+- `lib/state/game_controller.dart` (BuildSession, วาง/ย้าย/ลบ, งบ, Undo), `progress_store.dart` (ดาว เหรียญ ปลดล็อก แบบบ้าน)
+- `lib/ui/painters/*` วาดเกาะ บ้าน 3 สถานะ องค์ประกอบ, `lib/ui/screens/build_screen.dart`, `lib/ui/widgets/material_card.dart`
+- ตรวจบน Chrome (web-server): เลือกวัสดุแล้วบ้านเปลี่ยนตาม งบลดถูกต้อง

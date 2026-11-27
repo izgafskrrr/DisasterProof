@@ -62,6 +62,15 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/data/
+    - assets/sprites/
+    - assets/sprites/tiles/
+    - assets/sprites/parts/
+    - assets/sprites/fx/
+    - assets/sprites/characters/
+    - assets/audio/
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

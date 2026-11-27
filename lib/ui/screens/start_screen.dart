@@ -1,17 +1,28 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../state/game_controller.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
 import '../theme/text.dart';
+import 'build_screen.dart';
 
-/// หน้า Start (ชั่วคราว — ช่วง 0)
-class StartScreen extends StatelessWidget {
+/// หน้า Start (ชั่วคราว — ช่วง 2: PLAY เข้า Build ด่าน 1)
+class StartScreen extends ConsumerWidget {
   const StartScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     void soon() => ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('กำลังสร้าง…')));
+    Future<void> play() async {
+      final data = await ref.read(gameDataProvider.future);
+      ref.read(gameControllerProvider.notifier).start(data.storyLevels.first);
+      if (!context.mounted) return;
+      Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const BuildScreen()));
+    }
+
     return Scaffold(
       backgroundColor: DPColors.bg,
       body: SafeArea(
@@ -26,12 +37,10 @@ class StartScreen extends StatelessWidget {
                 children: [
                   const Logo(),
                   const SizedBox(height: 36),
-                  PixelButton(label: 'PLAY', pixelFont: true, onPressed: soon),
+                  PixelButton(label: 'PLAY', pixelFont: true, onPressed: play),
                   const SizedBox(height: 12),
                   PixelButton(
-                      label: 'วัสดุ',
-                      color: DPColors.teal,
-                      onPressed: soon),
+                      label: 'วัสดุ', color: DPColors.teal, onPressed: soon),
                   const SizedBox(height: 12),
                   PixelButton(
                       label: 'บ้านของฉัน',
