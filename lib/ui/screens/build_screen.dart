@@ -13,6 +13,7 @@ import '../theme/pixel_widgets.dart';
 import '../theme/text.dart';
 import '../widgets/iso_scene_view.dart';
 import '../widgets/material_card.dart';
+import 'disaster_select_screen.dart';
 
 /// ไอคอน+ชื่อสั้นของแท็บหมวด
 const categoryIcons = {
@@ -128,7 +129,8 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                   return;
                 }
                 if (widget.onTest == null) {
-                  _toast('หน้าทดสอบกำลังสร้าง…');
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const DisasterSelectScreen()));
                 } else {
                   widget.onTest!();
                 }

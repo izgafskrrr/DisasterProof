@@ -5,7 +5,7 @@
 | 0 | ตั้งโปรเจกต์ + ธีม + วิดเจ็ตพิกเซล + หน้า Start ชั่วคราว | ✅ เสร็จ |
 | 1 | ข้อมูล JSON + models + เอนจินจำลอง + คะแนน + คำแนะนำ + เทสต์ | ✅ เสร็จ |
 | 2 | Build Mode | ✅ เสร็จ |
-| 3 | Disaster Select + Simulation | ⏳ |
+| 3 | Disaster Select + Simulation | ✅ เสร็จ |
 | 4 | Test Result | ⏳ |
 | 5 | Level Select, เนื้อเรื่อง, Materials, My House, Shop, บันทึก, Start ฉบับจริง | ⏳ |
 | 6 | เสียง, ไอคอน/splash, GitHub Pages, README | ⏳ |
@@ -27,3 +27,8 @@
 - `lib/state/game_controller.dart` (BuildSession, วาง/ย้าย/ลบ, งบ, Undo), `progress_store.dart` (ดาว เหรียญ ปลดล็อก แบบบ้าน)
 - `lib/ui/painters/*` วาดเกาะ บ้าน 3 สถานะ องค์ประกอบ, `lib/ui/screens/build_screen.dart`, `lib/ui/widgets/material_card.dart`
 - ตรวจบน Chrome (web-server): เลือกวัสดุแล้วบ้านเปลี่ยนตาม งบลดถูกต้อง
+## ช่วง 3
+- `disaster_select_screen.dart` การ์ด 4 ภัย + ความแรง + START
+- `simulation_screen.dart` HUD House Integrity (เขียว→เหลือง→แดง), ตัวจับเวลา, ปุ่ม 2× และข้าม, แบนเนอร์ภัย/บ้านพัง
+- `fx_painter.dart` แอนิเมชันพิกเซลครบ 4 ภัย, เศษบ้านปลิว, ตัวเลขความเสียหาย
+- ตรวจบน Chrome: Build → TEST → เลือกภัย → START → จำลอง 30 วิ
