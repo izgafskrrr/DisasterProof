@@ -1,0 +1,44 @@
+[
+  {
+    "id": "storm", "nameTh": "พายุไต้ฝุ่น", "nameEn": "Typhoon",
+    "force": "ลม + ฝน + ฟ้าผ่าสุ่ม",
+    "exposure": { "foundation": 0.1, "wall": 0.45, "roof": 1.0, "door": 0.45, "window": 1.0 },
+    "peaks": [1.4, 2.4, 2.9],
+    "curve": { "rise": 0.35, "holdEnd": 0.7, "tail": 0.15 },
+    "params": {
+      "lightningChance": [0.03, 0.06, 0.1],
+      "lightningDamage": [10, 14, 18],
+      "hillWind": [0.12, 0.12, 0.12]
+    }
+  },
+  {
+    "id": "flood", "nameTh": "น้ำท่วม/คลื่นซัด", "nameEn": "Flood",
+    "force": "ระดับน้ำเพิ่ม 0–3 ชั้น",
+    "exposure": { "foundation": 1.0, "wall": 1.0, "roof": 0.0, "door": 1.0, "window": 0.6 },
+    "peaks": [1.2, 2.2, 3.4],
+    "curve": { "rise": 0.45, "holdEnd": 0.75, "tail": 0.05 },
+    "params": {
+      "waterPeak": [1.6, 2.2, 2.8]
+    }
+  },
+  {
+    "id": "quake", "nameTh": "แผ่นดินไหว", "nameEn": "Earthquake",
+    "force": "แรงสั่น 3–7 แมกนิจูด",
+    "exposure": { "foundation": 1.0, "wall": 1.0, "roof": 0.6, "door": 0.3, "window": 0.6 },
+    "peaks": [1.2, 2.2, 3.0],
+    "curve": { "rise": 0.15, "holdEnd": 0.55, "tail": 0.1 },
+    "params": {
+      "magnitude": [4.0, 5.5, 7.0]
+    }
+  },
+  {
+    "id": "fire", "nameTh": "ไฟไหม้/ไฟป่า", "nameEn": "Wildfire",
+    "force": "ไฟลามจากขอบเกาะเข้าหาบ้าน",
+    "exposure": { "foundation": 0.25, "wall": 1.0, "roof": 0.8, "door": 0.9, "window": 0.7 },
+    "peaks": [1.4, 2.4, 3.2],
+    "curve": { "rise": 0.4, "holdEnd": 0.8, "tail": 0.3 },
+    "params": {
+      "reach": [3.0, 4.0, 5.0]
+    }
+  }
+]

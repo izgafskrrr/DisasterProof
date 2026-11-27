@@ -1,0 +1,142 @@
+[
+  {
+    "id": "f_earth", "nameTh": "พื้นดินบดอัด", "nameEn": "Compacted earth slab", "part": "foundation",
+    "cost": 50, "wind": 40, "water": 10, "quake": 30, "fire": 60, "weight": 3,
+    "desc": "เทพื้นบนดินที่บดอัดแน่น ถูกและเร็ว แต่บ้านติดพื้นดิน",
+    "pros": "ราคาถูก สร้างง่าย ทนไฟพอใช้", "cons": "น้ำท่วมถึงพื้นบ้านทันที ดินอุ้มน้ำแล้วทรุด",
+    "realUse": "บ้านบนที่ดอนที่น้ำไม่เคยท่วม", "unlockLevel": 0
+  },
+  {
+    "id": "f_wood_stilt", "nameTh": "เสาเข็มไม้ (ยกใต้ถุน)", "nameEn": "Timber stilts", "part": "foundation",
+    "cost": 120, "wind": 50, "water": 70, "quake": 50, "fire": 30, "weight": 2, "raise": 1.5,
+    "desc": "ยกบ้านขึ้นบนเสาไม้ ใต้ถุนโล่งให้น้ำไหลผ่าน",
+    "pros": "น้ำไหลลอดใต้บ้าน พื้นบ้านแห้ง", "cons": "ไม้ติดไฟง่าย ผุถ้าแช่น้ำนาน",
+    "realUse": "เรือนไทยโบราณริมน้ำ ภาคกลางของไทย", "unlockLevel": 0
+  },
+  {
+    "id": "f_concrete_stilt", "nameTh": "เสาเข็มคอนกรีต (ยกใต้ถุน)", "nameEn": "Concrete stilts", "part": "foundation",
+    "cost": 250, "wind": 75, "water": 90, "quake": 70, "fire": 80, "weight": 4, "raise": 1.5,
+    "desc": "เสาเข็มคอนกรีตตอกลึก ยกพื้นบ้านพ้นน้ำ",
+    "pros": "ทนน้ำแช่นาน แข็งแรง ไม่ติดไฟ", "cons": "ราคาสูง หนัก",
+    "realUse": "บ้านในพื้นที่น้ำท่วมซ้ำซาก บ้านริมทะเล", "unlockLevel": 2, "shopPrice": 120
+  },
+  {
+    "id": "f_raft_isolator", "nameTh": "ฐานแพ + ตัวแยกแรงสั่น", "nameEn": "Raft + base isolators", "part": "foundation",
+    "cost": 400, "wind": 80, "water": 50, "quake": 95, "fire": 80, "weight": 5, "raise": 0.3,
+    "desc": "ฐานคอนกรีตแผ่นเดียวทั้งหลัง วางบนลูกยางแยกแรงสั่นสะเทือน",
+    "pros": "แผ่นดินไหวแทบไม่ส่งแรงถึงตัวบ้าน", "cons": "แพงมาก ยกพื้นได้นิดเดียว",
+    "realUse": "อาคารในญี่ปุ่น โรงพยาบาลในเขตรอยเลื่อน", "unlockLevel": 4, "shopPrice": 250
+  },
+  {
+    "id": "w_wood", "nameTh": "ผนังไม้", "nameEn": "Timber wall", "part": "wall",
+    "cost": 60, "wind": 40, "water": 20, "quake": 70, "fire": 15, "weight": 2,
+    "desc": "ผนังไม้ เบาและยืดหยุ่น",
+    "pros": "เบา โยกตามแรงสั่นได้ไม่แตก", "cons": "ติดไฟง่ายมาก ผุเมื่อโดนน้ำ",
+    "realUse": "บ้านชนบท เรือนไทย", "unlockLevel": 0
+  },
+  {
+    "id": "w_brick", "nameTh": "อิฐก่อ (ไม่เสริมเหล็ก)", "nameEn": "Unreinforced brick", "part": "wall",
+    "cost": 100, "wind": 65, "water": 60, "quake": 30, "fire": 85, "weight": 4,
+    "desc": "ก่ออิฐฉาบปูน ไม่มีเหล็กเสริม",
+    "pros": "ทนไฟดี กันลมได้", "cons": "หนักและเปราะ แตกร้าวง่ายเมื่อแผ่นดินไหว",
+    "realUse": "บ้านแถว ตึกแถวเก่า", "unlockLevel": 0
+  },
+  {
+    "id": "w_rc", "nameTh": "คอนกรีตเสริมเหล็ก", "nameEn": "Reinforced concrete", "part": "wall",
+    "cost": 220, "wind": 90, "water": 85, "quake": 85, "fire": 95, "weight": 5, "reinforced": true,
+    "desc": "ผนังและโครงคอนกรีตที่มีเหล็กเส้นเสริมด้านใน",
+    "pros": "แข็งแรงรอบด้าน เหล็กช่วยรับแรงดึงตอนแผ่นดินไหว", "cons": "แพงและหนัก",
+    "realUse": "อาคารสมัยใหม่ ศูนย์อพยพ", "unlockLevel": 4, "shopPrice": 200
+  },
+  {
+    "id": "r_zinc", "nameTh": "สังกะสี/เมทัลชีท", "nameEn": "Zinc / metal sheet", "part": "roof",
+    "cost": 40, "wind": 25, "water": 50, "quake": 60, "fire": 60, "weight": 1,
+    "desc": "แผ่นโลหะลอนบาง ยึดด้วยตะปูธรรมดา",
+    "pros": "ถูก เบา", "cons": "ลมแรงตีเปิดและปลิวง่าย",
+    "realUse": "บ้านชั่วคราว โรงเก็บของ", "unlockLevel": 0
+  },
+  {
+    "id": "r_tile", "nameTh": "กระเบื้อง", "nameEn": "Clay tiles", "part": "roof",
+    "cost": 90, "wind": 45, "water": 70, "quake": 30, "fire": 80, "weight": 4,
+    "desc": "กระเบื้องดินเผา/คอนกรีตวางเรียงบนโครงหลังคา",
+    "pros": "กันฝนและความร้อนดี ทนไฟ", "cons": "หนักมาก ร่วงหล่นเมื่อแผ่นดินไหว",
+    "realUse": "บ้านเดี่ยวทั่วไปในไทย", "unlockLevel": 0
+  },
+  {
+    "id": "r_metal_clip", "nameTh": "เมทัลชีท + คลิปยึดพายุ", "nameEn": "Metal sheet + hurricane clips", "part": "roof",
+    "cost": 110, "wind": 85, "water": 75, "quake": 75, "fire": 70, "weight": 1.5,
+    "desc": "เมทัลชีทหนายึดโครงด้วยคลิปเหล็กกันแรงยก",
+    "pros": "ลมยกไม่ขึ้น เบา", "cons": "ราคาสูงกว่าสังกะสีเกือบ 3 เท่า",
+    "realUse": "บ้านในเขตพายุไต้ฝุ่น เช่น ฟิลิปปินส์ ฟลอริดา", "unlockLevel": 3, "shopPrice": 100
+  },
+  {
+    "id": "d_wood", "nameTh": "ประตูไม้", "nameEn": "Wooden door", "part": "door",
+    "cost": 20, "wind": 35, "water": 20, "quake": 60, "fire": 15, "weight": 1,
+    "desc": "ประตูไม้ทั่วไป",
+    "pros": "ถูก", "cons": "บวมน้ำ ติดไฟง่าย ลมดันเปิด",
+    "realUse": "บ้านทั่วไป", "unlockLevel": 0
+  },
+  {
+    "id": "d_steel", "nameTh": "ประตูเหล็ก", "nameEn": "Steel door", "part": "door",
+    "cost": 60, "wind": 75, "water": 50, "quake": 70, "fire": 80, "weight": 1.5,
+    "desc": "ประตูเหล็กกรอบแข็งแรง",
+    "pros": "กันลมและไฟได้ดี", "cons": "น้ำยังซึมผ่านขอบได้",
+    "realUse": "บ้านในเมือง ประตูหนีไฟ", "unlockLevel": 0
+  },
+  {
+    "id": "d_flood", "nameTh": "ประตูกันน้ำท่วม", "nameEn": "Flood door", "part": "door",
+    "cost": 120, "wind": 80, "water": 95, "quake": 70, "fire": 75, "weight": 2,
+    "desc": "ประตูซีลยางรอบบาน ปิดแล้วน้ำไม่ซึม",
+    "pros": "กันน้ำเข้าบ้านได้เกือบหมด", "cons": "แพง",
+    "realUse": "บ้านและร้านค้าในเขตน้ำท่วม เนเธอร์แลนด์", "unlockLevel": 6, "shopPrice": 120
+  },
+  {
+    "id": "g_plain", "nameTh": "กระจกธรรมดา", "nameEn": "Plain glass", "part": "window",
+    "cost": 20, "wind": 15, "water": 40, "quake": 20, "fire": 30, "weight": 1,
+    "desc": "กระจกใสบาง",
+    "pros": "ถูก สว่าง", "cons": "แตกง่ายเมื่อโดนเศษวัสดุปลิวหรือแรงลม",
+    "realUse": "บ้านทั่วไป", "unlockLevel": 0
+  },
+  {
+    "id": "g_laminated", "nameTh": "กระจกนิรภัย (ลามิเนต)", "nameEn": "Laminated glass", "part": "window",
+    "cost": 70, "wind": 70, "water": 50, "quake": 65, "fire": 55, "weight": 1.2,
+    "desc": "กระจกสองชั้นมีฟิล์มกลาง แตกแล้วไม่หลุดเป็นชิ้น",
+    "pros": "แตกแล้วยังกันลมได้ ไม่บาดคน", "cons": "แพงกว่ากระจกธรรมดา",
+    "realUse": "กระจกหน้ารถยนต์ อาคารสูง", "unlockLevel": 0
+  },
+  {
+    "id": "g_shutter", "nameTh": "กระจก + บานเกล็ดกันพายุ", "nameEn": "Glass + storm shutters", "part": "window",
+    "cost": 100, "wind": 90, "water": 60, "quake": 65, "fire": 70, "weight": 1.5,
+    "desc": "กระจกนิรภัยมีบานเกล็ดเหล็กปิดทับตอนพายุ",
+    "pros": "กันลมและเศษวัสดุปลิวได้ดีที่สุด", "cons": "ต้องปิดให้ทันก่อนพายุมา",
+    "realUse": "บ้านริมทะเลในเขตพายุ", "unlockLevel": 3, "shopPrice": 90
+  },
+  {
+    "id": "x_rod", "nameTh": "สายล่อฟ้า", "nameEn": "Lightning rod", "part": "extra",
+    "cost": 40, "wind": 0, "water": 0, "quake": 0, "fire": 0, "weight": 0.2, "effect": "lightningRod",
+    "desc": "แท่งโลหะบนหลังคาต่อสายลงดิน พาไฟฟ้าจากฟ้าผ่าลงดินอย่างปลอดภัย",
+    "pros": "ฟ้าผ่าไม่ทำให้บ้านเสียหาย", "cons": "ช่วยเฉพาะฟ้าผ่า",
+    "realUse": "อาคารสูง วัด โรงเรียน", "unlockLevel": 3, "shopPrice": 40
+  },
+  {
+    "id": "x_sprinkler", "nameTh": "สปริงเกอร์", "nameEn": "Sprinklers", "part": "extra",
+    "cost": 120, "wind": 0, "water": 0, "quake": 0, "fire": 0, "weight": 0.3, "effect": "sprinkler",
+    "desc": "หัวฉีดน้ำรอบบ้านและบนหลังคา ทำให้ผิวบ้านเปียกกันไฟลาม",
+    "pros": "ลดความเสียหายจากไฟเกือบครึ่ง", "cons": "ต้องมีน้ำและไฟฟ้า",
+    "realUse": "บ้านในเขตไฟป่า ออสเตรเลีย แคลิฟอร์เนีย", "unlockLevel": 5, "shopPrice": 100
+  },
+  {
+    "id": "x_solar", "nameTh": "โซลาร์เซลล์ + แบตสำรอง", "nameEn": "Solar + battery", "part": "extra",
+    "cost": 150, "wind": 0, "water": 0, "quake": 0, "fire": 0, "weight": 0.5, "effect": "solar",
+    "desc": "มีไฟฟ้าใช้แม้ไฟดับ ทำให้ปั๊มน้ำและสปริงเกอร์ทำงานต่อได้",
+    "pros": "ปั๊มและสปริงเกอร์ทำงานเต็มที่ตอนไฟดับ", "cons": "แพง ไม่ช่วยถ้าไม่มีปั๊ม/สปริงเกอร์",
+    "realUse": "บ้านพึ่งพาตนเอง ศูนย์อพยพ", "unlockLevel": 8, "shopPrice": 150
+  },
+  {
+    "id": "x_pump", "nameTh": "ปั๊มน้ำ", "nameEn": "Sump pump", "part": "extra",
+    "cost": 90, "wind": 0, "water": 0, "quake": 0, "fire": 0, "weight": 0.3, "effect": "pump",
+    "desc": "สูบน้ำออกจากรอบบ้าน ลดระดับน้ำที่ท่วมถึงบ้าน",
+    "pros": "ลดระดับน้ำรอบบ้าน", "cons": "ต้องใช้ไฟฟ้า",
+    "realUse": "บ้านที่อยู่ต่ำกว่าระดับถนน", "unlockLevel": 6, "shopPrice": 80
+  }
+]

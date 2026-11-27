@@ -3,7 +3,7 @@
 | ช่วง | งาน | สถานะ |
 |---|---|---|
 | 0 | ตั้งโปรเจกต์ + ธีม + วิดเจ็ตพิกเซล + หน้า Start ชั่วคราว | ✅ เสร็จ |
-| 1 | ข้อมูล JSON + models + เอนจินจำลอง + คะแนน + คำแนะนำ + เทสต์ | ⏳ |
+| 1 | ข้อมูล JSON + models + เอนจินจำลอง + คะแนน + คำแนะนำ + เทสต์ | ✅ เสร็จ |
 | 2 | Build Mode | ⏳ |
 | 3 | Disaster Select + Simulation | ⏳ |
 | 4 | Test Result | ⏳ |
@@ -16,3 +16,9 @@
 - ธีม `lib/ui/theme`: `colors.dart` (พาเลตต์ GDD), `text.dart` (ฟอนต์), `pixel_widgets.dart` (PixelButton, PixelPanel, PixelBar, PixelBadge, Shake)
 - หน้า Start ชั่วคราว: โลโก้ DISASTER/PROOF + ปุ่ม PLAY / วัสดุ / บ้านของฉัน / ร้านค้า
 - `flutter analyze` ไม่มีปัญหา, `flutter test` ผ่าน
+
+## ช่วง 1
+- `assets/data/`: materials.json (20 วัสดุตามตาราง 3.2), disasters.json (4 ภัย × 3 ระดับ), levels.json (เนื้อเรื่อง 12 + ท้าทาย 4), tips.json (คำแนะนำ 29 + การ์ดความรู้ 15)
+- `lib/core/models`: BuildMaterial, PartSlot/Hazard/Severity, House/Design/PlacedElement, DisasterDef, Level, GameData
+- `lib/core/engine`: simulation.dart (61 SimFrame), damage_rules.dart, scoring.dart, advisor.dart
+- `test/engine_test.dart` 19 เทสต์ รวม 4 ข้อบังคับ, `tool/calibrate.dart` ตารางบาลานซ์
