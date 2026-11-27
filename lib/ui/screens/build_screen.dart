@@ -7,6 +7,8 @@ import '../../core/models/part_slot.dart';
 import '../../state/game_controller.dart';
 import '../../state/progress_store.dart';
 import '../painters/scene_painter.dart';
+import '../story/dialogue_overlay.dart';
+import '../story/tutorial_steps.dart';
 import '../story/tutorial_target.dart';
 import '../theme/colors.dart';
 import '../theme/pixel_widgets.dart';
@@ -59,6 +61,43 @@ class BuildScreen extends ConsumerStatefulWidget {
 
 class _BuildScreenState extends ConsumerState<BuildScreen> {
   final _testShake = ShakeController();
+
+  /// ด่านที่ปิดบทพูดไปแล้วในหน้านี้ / ขอดูบทพูดซ้ำ
+  String? _dismissedLevel;
+  bool _replayStory = false;
+
+  Future<void> _saveDialog(BuildSession session) async {
+    final ctrlText = TextEditingController(
+        text: '${session.level.nameTh} ${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: DPColors.panel,
+        title: Text('บันทึกแบบบ้าน', style: AppFonts.thai(size: 18, weight: FontWeight.w700)),
+        content: TextField(
+          controller: ctrlText,
+          autofocus: true,
+          maxLength: 24,
+          style: AppFonts.thai(),
+          decoration: const InputDecoration(labelText: 'ชื่อแบบบ้าน'),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('ยกเลิก')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(ctrlText.text),
+              child: const Text('บันทึก')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    final ok = ref
+        .read(progressProvider.notifier)
+        .saveDesign(name.trim(), session.level.id, session.design);
+    _toast(ok ? 'บันทึก "${name.trim()}" แล้ว' : 'บันทึกได้สูงสุด 10 แบบ ลบแบบเก่าในหน้า "บ้านของฉัน" ก่อน');
+  }
 
   void _toast(String msg) {
     ScaffoldMessenger.of(context)
@@ -128,6 +167,8 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
                   _toast('ยังไม่ได้เลือก: $missing');
                   return;
                 }
+                final focus = ref.read(tutorialFocusProvider.notifier);
+                if (ref.read(tutorialFocusProvider) == 'test') focus.set('start');
                 if (widget.onTest == null) {
                   Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const DisasterSelectScreen()));
@@ -137,6 +178,8 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
               },
               compact: !wide,
               story: story,
+              onSave: () => _saveDialog(session),
+              onHelp: () => setState(() => _replayStory = true),
             );
             final panel = _BuildPanel(
               data: data,
@@ -166,6 +209,21 @@ class _BuildScreenState extends ConsumerState<BuildScreen> {
             ]);
           }),
           ?widget.overlay,
+          if (story &&
+              (_replayStory ||
+                  (!progress.seenStory.contains(session.level.id) &&
+                      _dismissedLevel != session.level.id)))
+            DialogueOverlay(
+              key: ValueKey('story-${session.level.id}-$_replayStory'),
+              lines: introFor(session.level),
+              onDone: () {
+                setState(() {
+                  _dismissedLevel = session.level.id;
+                  _replayStory = false;
+                });
+                ref.read(progressProvider.notifier).markStorySeen(session.level.id);
+              },
+            ),
         ]),
       ),
     );
@@ -182,7 +240,12 @@ class _TopBar extends StatelessWidget {
     required this.testShake,
     required this.compact,
     required this.story,
+    required this.onSave,
+    required this.onHelp,
   });
+
+  final VoidCallback onSave;
+  final VoidCallback onHelp;
 
   final BuildSession session;
   final int spent;
@@ -262,7 +325,22 @@ class _TopBar extends StatelessWidget {
           textColor: DPColors.cream,
           onPressed: onRotate,
         ),
-        const SizedBox(width: 6),
+        PopupMenuButton<int>(
+          tooltip: 'เมนู',
+          color: DPColors.panel,
+          padding: EdgeInsets.zero,
+          icon: const Icon(Icons.more_vert, color: DPColors.cream),
+          onSelected: (v) => v == 0 ? onSave() : onHelp(),
+          itemBuilder: (_) => [
+            PopupMenuItem(
+                value: 0,
+                child: Text('บันทึกแบบบ้าน', style: AppFonts.thai(size: 14))),
+            if (story)
+              PopupMenuItem(
+                  value: 1,
+                  child: Text('ฟังบทสอนอีกครั้ง', style: AppFonts.thai(size: 14))),
+          ],
+        ),
         TutorialTarget(
           id: 'test',
           child: Shake(

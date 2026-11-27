@@ -59,6 +59,7 @@ class _DisasterSelectScreenState extends ConsumerState<DisasterSelectScreen> {
 
     void start() {
       if (steps.isEmpty) return;
+      ref.read(tutorialFocusProvider.notifier).set(null);
       final ctrl = ref.read(gameControllerProvider.notifier);
       if (free) ctrl.setHazards(steps);
       final progress = ref.read(progressProvider);

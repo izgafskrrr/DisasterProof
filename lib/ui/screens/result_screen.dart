@@ -154,7 +154,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
         child: PixelButton(
           label: 'แก้แบบ',
           icon: Icons.build,
-          expand: true,
+          expand: true, compact: true,
           color: DPColors.panelHi,
           textColor: DPColors.cream,
           onPressed: _fix,
@@ -165,7 +165,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
         child: PixelButton(
           label: 'ทดสอบซ้ำ',
           icon: Icons.replay,
-          expand: true,
+          expand: true, compact: true,
           color: DPColors.teal,
           onPressed: _retry,
         ),
@@ -174,9 +174,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen>
         const SizedBox(width: 8),
         Expanded(
           child: PixelButton(
-            label: 'ด่านถัดไป',
+            label: 'ถัดไป',
             icon: Icons.arrow_forward,
-            expand: true,
+            expand: true, compact: true,
             enabled: passed,
             onDisabledTap: () => ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('ต้องได้อย่างน้อย 1 ดาวก่อนนะ'))),
